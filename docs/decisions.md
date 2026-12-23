@@ -63,3 +63,9 @@ the owning subsystem is specified.
   liveness/readiness probes, usage ledger, idempotency, runtime toggles, cache,
   guardrails, never-logged list, input caps, contract/docs/container tests,
   evals CLI, smoke script, correlation ids.
+- **2026-12-23** — `instructor` stays optional: `LLMClient` uses native
+  structured output (`response_format: json_schema`); LiteLLM handles routing
+  and fallback. Add `instructor` only if validation retries become painful.
+- **2026-12-23** — No CORS for now (Streamlit calls the API server-side, no
+  browser origin); moderation is an optional input-guardrail layer behind
+  `MODERATION_ENABLED`, off by default.

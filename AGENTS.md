@@ -100,7 +100,7 @@ confidence score, and an abstention path.
 | --- | --- |
 | Architecture | **Modular monolith** at system level + **hexagonal selectively** inside AI-facing modules (`corpus`, `retrieval`, `classification`). Modules: `corpus`, `retrieval`, `classification`, `observability`, `shared`, `api`, `ui`, `evals`. One-way deps; module internals private; ports are core-owned Protocols with real adapters + test fakes. See `plan.md` §4.0. |
 | Embeddings | OpenAI `text-embedding-3-small`, 1536 dims (Spanish supported). Alternatives (e5-large 1024, bge-m3 1024, e5-base 768, jina-v3 1024) are not 1536-native. |
-| LLM | DeepSeek flash primary, **gpt-6-luna** fallback ($0.10/M in, $0.50/M out, $0.01/M cached in). |
+| LLM | DeepSeek flash primary, **gpt-6-luna** fallback ($0.10/M in, $0.50/M out, $0.01/M cached in). LiteLLM for routing/fallback; native structured output (`response_format: json_schema`); `instructor` **optional** (add only if validation retries become painful). |
 | Chunking | Principal `hierarchical_structural`, **all levels** hs2..nico10, ancestor path in text. Comparison strategies exist but stay internal. |
 | Rates | **Option B — metadata only**, never embedded. Resolved from the record at answer time with `rate_effective_from/to`. Rate questions use a structured JSONB filter path. |
 | Corpus | `arancel_mx` hierarchy + national notes (266) + NOM requirements (3,305) + GIR/complementary rules + uploaded docs. |
@@ -121,7 +121,7 @@ confidence score, and an abstention path.
 | Documentation | Every feature needs a spec in `specs/` (no spec, no code); docs/README updated in the same change. See `rules/documentation.md`. |
 | `arancel-mx` reuse | Copy code in and modify; not a dependency. |
 | Prompts | Top-level `prompts/` folder: `prompts/<use_case>/<version>/<role>.j2`, one file per role, Jinja2 + `StrictUndefined`, versioned by directory, rendered by `shared/prompt_loader.py`, `prompt_version` echoed in responses. Prompt edit = one `.j2` file change. No f-string prompts. |
-| Legacy cross-cutting practices | Adopted in `plan.md` §4.13: dependency factories + `dependency_overrides`, no import-time I/O, domain exceptions mapped in routers, `response_model` law, `/health` liveness + `/health/ready` readiness, per-service healthchecks, entrypoint migrations, usage ledger, idempotency key, Redis runtime toggles, exact+semantic cache (`log_only`), bounded retries/timeouts, input/output guardrails, never-logged list, input caps table, route contract check, docs link test, container boundary test, `.dockerignore`, CI job order, evals CLI, smoke script, startup validation, request_id/trace_id correlation. |
+| Legacy cross-cutting practices | Adopted in `plan.md` §4.13: dependency factories + `dependency_overrides`, no import-time I/O, domain exceptions mapped in routers, `response_model` law, `/health` liveness + `/health/ready` readiness, per-service healthchecks, entrypoint migrations, usage ledger, idempotency key, Redis runtime toggles, exact+semantic cache (`log_only`), bounded retries/timeouts, input/output guardrails (moderation optional via `MODERATION_ENABLED`, off by default), no CORS (no browser client), never-logged list, input caps table, route contract check, docs link test, container boundary test, `.dockerignore`, CI job order, evals CLI, smoke script, startup validation, request_id/trace_id correlation. |
 
 Still **proposed** (adopt unless user objects): `NOTICE` at M1; upload limits;
 generic recursive chunker for uploaded docs; endpoint list in `plan.md` §9.5;

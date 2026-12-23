@@ -232,7 +232,7 @@ prompts/
 | --- | --- |
 | `Extractor` (per format) | arancel-mx parsers (copied), PDF/HTML/DOCX/CSV/JSON/TXT extractors, DuckDB reader |
 | `Embedder` | OpenAI `text-embedding-3-small` (1536) |
-| `LLMClient` | DeepSeek flash primary, gpt-6-luna fallback (LiteLLM) |
+| `LLMClient` | DeepSeek flash primary, gpt-6-luna fallback (LiteLLM); native structured output (`response_format: json_schema`); `instructor` optional, added only if validation retries become painful |
 | `Reranker` | cross-encoder multilingual (lazy import; fake in tests) |
 | `ChunkStore` | Postgres + pgvector (HNSW, cosine) |
 | `TraceSink` | Postgres `trace_events` + Logfire |
@@ -704,8 +704,13 @@ Verified in `../master_ai_engineering_lidr` (`rules/*.md`, `app/health.py`,
 
 **Security guardrails (legacy `rules/security.md`)**
 - **Input guardrail** before any LLM call: length (min 15 visible chars,
-  max from settings), prompt-injection patterns, PII, moderation; raises
+  max from settings), prompt-injection patterns, PII, and **moderation as an
+  optional layer behind a settings flag** (`MODERATION_ENABLED`, off by
+  default; on only when the API key is present); raises
   `InputGuardrailViolation` — never fix-and-retry.
+- **CORS**: not configured (decision 2026-12-23). The UI calls the API
+  server-side (Streamlit is a Python HTTP client, not a browser), so no browser
+  origin exists. Add a CORS middleware only if a browser client appears.
 - **Output guardrail**: schema re-validation, citation coverage, scope filter
   (refuse off-topic), strip unsupported claims.
 - **Never logged**: API keys/tokens/headers, rendered prompts or template text,
@@ -875,6 +880,12 @@ structured JSONB filter path.
   route contract check, docs link test, container boundary test, `.dockerignore`,
   CI job order, golden-dataset CLI runner, post-deploy smoke script, startup
   validation, request_id/trace_id correlation.
+- **2026-12-23** — `instructor` stays **optional** (option b): implement the
+  `LLMClient` port with native structured output (`response_format: json_schema`)
+  first; add `instructor` only if validation retries become painful. LiteLLM
+  remains the provider routing/fallback adapter.
+- **2026-12-23** — CORS skipped for now; moderation is an optional input-guardrail
+  layer behind a settings flag, off by default (option a).
 
 ## 8. Remaining open questions
 
