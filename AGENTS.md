@@ -120,6 +120,7 @@ confidence score, and an abstention path.
 | Testing | TDD + BDD (Gherkin `.feature`, `@smoke`), white/gray/black box, BVA, decision tables, pairwise, state transition, contract, integration, e2e, Playwright UI, security + maintainability first-class, performance, regression, mutation. LLM mocked by default; live LLM behind `RAG_LIVE_LLM=1` / `@live_llm`. See `rules/testing.md`. |
 | Documentation | Every feature needs a spec in `specs/` (no spec, no code); docs/README updated in the same change. See `rules/documentation.md`. |
 | `arancel-mx` reuse | Copy code in and modify; not a dependency. |
+| Prompts | Top-level `prompts/` folder: `prompts/<use_case>/<version>/<role>.j2`, one file per role, Jinja2 + `StrictUndefined`, versioned by directory, rendered by `shared/prompt_loader.py`, `prompt_version` echoed in responses. Prompt edit = one `.j2` file change. No f-string prompts. |
 
 Still **proposed** (adopt unless user objects): `NOTICE` at M1; upload limits;
 generic recursive chunker for uploaded docs; endpoint list in `plan.md` §9.5;
@@ -215,8 +216,9 @@ are stripped by the output guardrail.
 - `specs/README.md`, `specs/TEMPLATE.md`.
 - `.codewhale/instructions.md` — project instructions (read `plan.md` first,
   reference repos read-only, no code before approval, spec-first).
-- `.gitignore` — Python/env/duckdb/agent state/IDE.
 - `AGENTS.md` — this file.
+- `.codewhale/` — local agent state, now fully ignored (`.codewhale/` in
+  `.gitignore`); `instructions.md` was untracked with `git rm --cached`.
 
 ## 6. Working protocol for the next agent
 

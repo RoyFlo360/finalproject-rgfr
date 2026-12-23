@@ -53,3 +53,8 @@ the owning subsystem is specified.
   normalization; schema `min_length=15`; API returns 422 `query_too_short`;
   Streamlit shows an inline error ("la consulta debe tener al menos 15
   caracteres") before calling the API.
+- **2026-12-23** — Prompts: dedicated top-level `prompts/` folder,
+  `prompts/<use_case>/<version>/<role>.j2`, one file per role, Jinja2 +
+  `StrictUndefined`, versioned by directory, rendered by
+  `shared/prompt_loader.py`, `prompt_version` echoed in responses. A prompt edit
+  is a single `.j2` file change; no f-string prompts.

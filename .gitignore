@@ -22,6 +22,7 @@ var/
 
 # Tool state (local agent transcripts, IDE)
 .codewhale/state/
+.codewhale/
 .idea/
 
 # OS

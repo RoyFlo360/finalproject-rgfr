@@ -165,6 +165,49 @@ selectively inside the AI-facing modules.**
 | `api` | HTTP routers: parse, inject, map exceptions to status codes | all modules |
 | `ui` | Streamlit client (separate process, HTTP only) | `api` over HTTP |
 | `evals` | Golden set, metrics, harnesses | modules via public contracts |
+| `prompts` | **All LLM/agent prompt templates** (Jinja2, versioned, one file per role). Not code; a shared asset folder owned by no module. | — (read by `shared.prompt_loader`) |
+
+#### Prompts module (decision 2026-12-23)
+
+Prompts are **not** scattered as f-strings, constants or prompt text inside
+services. They live in one top-level folder, one file per prompt role, so a
+prompt edit is a **single-file change**:
+
+```text
+prompts/
+  classification/
+    v1/
+      system.j2          # role + rules + output schema for the classifier
+      user.j2            # the question + retrieved evidence
+  query_reformulation/
+    v1/
+      system.j2
+      user.j2
+  structured_extraction/
+    v1/
+      system.j2
+      user.j2
+  guardrails/
+    v1/
+      input_check.j2
+      output_check.j2
+  ...
+```
+
+- Layout: `prompts/<use_case>/<version>/<role>.j2` — the same convention the
+  legacy project used (`app/prompts/<use_case>/<version>/<role>.j2`), moved to
+  a top-level `prompts/` folder.
+- **One file per role** (`system.j2`, `user.j2`, `examples.j2` kept separate,
+  `input_check.j2`, ...). Editing a prompt touches exactly one `.j2` file.
+- **Versioned**: `prompts/<use_case>/v1/`; a behavioural change is a new
+  `v2/` directory, the call site passes `version="v2"`, and the version is
+  echoed in the response (`prompt_version`). No silent edits to a shipped
+  version.
+- Rendered by `shared/prompt_loader.py` (Jinja2, `StrictUndefined`, no
+  f-string prompt building in Python; a typo in a variable fails at render
+  time). Templates are loaded lazily — no import-time file read.
+- Optional: `prompts/README.md` indexes every use case, version, owning module
+  and expected variables.
 
 #### Dependency rules
 
@@ -194,6 +237,7 @@ selectively inside the AI-facing modules.**
 | `ChunkStore` | Postgres + pgvector (HNSW, cosine) |
 | `TraceSink` | Postgres `trace_events` + Logfire |
 | `SnapshotReader` (per format) | read-only DuckDB, CSV, PDF/HTML/DOCX/JSON/TXT, uploaded file |
+| `PromptLoader` | `prompts/<use_case>/<version>/<role>.j2` via Jinja2 (`StrictUndefined`) |
 
 #### Why not the alternatives
 
@@ -688,6 +732,11 @@ structured JSONB filter path.
   from UI/API; no queue worker for v1.
 - **2026-12-23** — Planned answer contract documented in §4.11 (subject to the
   M1 spec).
+- **2026-12-23** — Prompts live in a dedicated top-level `prompts/` folder:
+  `prompts/<use_case>/<version>/<role>.j2`, one file per prompt role, Jinja2
+  with `StrictUndefined`, versioned by directory, rendered by
+  `shared/prompt_loader.py`, `prompt_version` echoed in responses. No f-string
+  prompts. See §4.0 "Prompts module".
 
 ## 8. Remaining open questions
 

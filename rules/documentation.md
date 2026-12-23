@@ -49,6 +49,19 @@ when in doubt write one — drafts are cheap.
 
 Plans and reports live at the repository root and are never linked from `docs/`.
 
+### Prompts
+
+- All prompt text lives in top-level `prompts/<use_case>/<version>/<role>.j2`
+  (Jinja2), one file per role (`system.j2`, `user.j2`, `examples.j2`, …).
+- A prompt is **never** built with f-strings, `+`, `%` or `.format()` in Python;
+  code only calls `shared/prompt_loader.py`.
+- A behavioural prompt change is a **new version directory** (`v2/`), not an edit
+  to a shipped version. The call site passes `version=`, and the response echoes
+  `prompt_version`.
+- `StrictUndefined` is on: a typo in a template variable fails at render time.
+- Editing a prompt is a single `.j2` file change; if it changes the contract or
+  semantics, update the owning spec and bump the version.
+
 ## 3. The duty to update
 
 In the same change as the code:
@@ -67,6 +80,7 @@ In the same change as the code:
 | A spec written/implemented/superseded | `docs/decisions.md` |
 | A convention, layout or test rule | `rules/` |
 | A security-relevant behaviour | `rules/security.md` |
+| A prompt template, prompt version or prompt variable | `prompts/<use_case>/<version>/`, the owning spec, `docs/retrieval.md`; prompt text never lives in Python |
 | A file added to `docs/` or `rules/` | that folder's `README.md` index |
 | A setting added or renamed | `.env.example` and `README.md` |
 | Anything a user sees or types | `README.md` quickstart row |
