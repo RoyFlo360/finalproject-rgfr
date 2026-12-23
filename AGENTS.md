@@ -121,6 +121,7 @@ confidence score, and an abstention path.
 | Documentation | Every feature needs a spec in `specs/` (no spec, no code); docs/README updated in the same change. See `rules/documentation.md`. |
 | `arancel-mx` reuse | Copy code in and modify; not a dependency. |
 | Prompts | Top-level `prompts/` folder: `prompts/<use_case>/<version>/<role>.j2`, one file per role, Jinja2 + `StrictUndefined`, versioned by directory, rendered by `shared/prompt_loader.py`, `prompt_version` echoed in responses. Prompt edit = one `.j2` file change. No f-string prompts. |
+| Legacy cross-cutting practices | Adopted in `plan.md` §4.13: dependency factories + `dependency_overrides`, no import-time I/O, domain exceptions mapped in routers, `response_model` law, `/health` liveness + `/health/ready` readiness, per-service healthchecks, entrypoint migrations, usage ledger, idempotency key, Redis runtime toggles, exact+semantic cache (`log_only`), bounded retries/timeouts, input/output guardrails, never-logged list, input caps table, route contract check, docs link test, container boundary test, `.dockerignore`, CI job order, evals CLI, smoke script, startup validation, request_id/trace_id correlation. |
 
 Still **proposed** (adopt unless user objects): `NOTICE` at M1; upload limits;
 generic recursive chunker for uploaded docs; endpoint list in `plan.md` §9.5;

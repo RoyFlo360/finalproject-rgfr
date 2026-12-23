@@ -648,6 +648,119 @@ corpus has no match and gives retry guidance.
 (`accepted|rejected|modified`), `final_code`, `comment`, `reviewed_at`; feeds
 the golden set.
 
+### 4.13 Cross-cutting practices carried from the legacy project
+
+Verified in `../master_ai_engineering_lidr` (`rules/*.md`, `app/health.py`,
+`app/dependencies.py`, `app/middleware/`, `app/guardrails/`, `evals/`,
+`scripts/`, `tests/test_docs_links.py`, `tests/test_docker_setup.py`,
+`.github/workflows/ci.yml`). These become `rules/development.md`, `rules/api.md`,
+`rules/security.md`, `rules/qa.md`, `rules/closeout.md` when M1 lands.
+
+**Seams and wiring**
+- **Dependency factories**: every shared singleton (`Settings`, DB session,
+  `LLMClient`, `Embedder`, `ChunkStore`, `Reranker`, caches, prompt loader) is a
+  `lru_cache`d, lazy, side-effect-free factory in one composition root; never
+  constructed in a route body; replaced in tests via `app.dependency_overrides`.
+- **No import-time I/O or network**: modules import cleanly with no `.env`, no
+  DB, no model download; heavy libs (torch, cross-encoder, pymupdf, python-docx)
+  imported lazily inside adapters. A maintainability test asserts this.
+- **Exceptions**: services raise domain exceptions (`QueryTooShortError`,
+  `EmbedderError`, `LLMUnavailableError`, …); routers translate them to status
+  codes. A service never raises `HTTPException`; a response never carries a stack
+  trace, provider body or secret — fixed user message + logged cause.
+- **`response_model` law**: every route declares `response_model` naming the
+  type it returns; never the request model. Request/response schemas are
+  `extra="forbid"` where the contract says so.
+
+**Health and readiness**
+- Two probes, like legacy `app/health.py`: `GET /health` = **liveness**, touches
+  nothing (no DB, no Redis, above all no LLM); `GET /health/ready` =
+  **readiness**, checks DB + Redis with a 2 s timeout and returns **503** when one
+  is down; also never calls an LLM.
+- Compose healthchecks per service (not a Dockerfile `HEALTHCHECK`, because one
+  image serves API and Streamlit). Entrypoint runs `alembic upgrade head` then
+  `exec "$@"`; `RUN_MIGRATIONS=false` for the Streamlit container.
+
+**Cost, idempotency, runtime toggles**
+- **Usage ledger**: per-request tokens in/out, cache hit, model, cost USD
+  (prices in settings, rounded), plus a running total endpoint; same pattern as
+  legacy `UsageLedger`.
+- **Idempotency**: `POST /v1/classify` accepts an optional `idempotency_key`;
+  store key = `sha256(key + "\x00" + normalized_query)`, bounded FIFO (256),
+  so a retry does not pay twice. Redis-backed now that Redis exists, in-process
+  fallback.
+- **Runtime toggles**: retrieval/quality switches (e.g. `rerank_enabled`,
+  `abstention_threshold`, `hallucination_gate_enabled`) read from a Redis hash
+  with `Settings` as the default and fallback; bounds validated at the route
+  (422); a maintainability test pins each toggle to a `Settings` field.
+- **Caching**: exact-match + semantic cache (bucket key includes
+  `prompt_version` so different prompts never share an entry; cosine threshold
+  default 0.92; `log_only` mode for calibration); Redis unreachable → proceed
+  uncached with a warning, never an error. Provider prompt caching is the second
+  layer.
+- **Retries**: only on rate limits, bounded backoff (1 s, 2 s, 4 s, as the
+  legacy embedder); timeouts configured on every provider call; caps on output
+  tokens. Never retry a validation error or a 4xx.
+
+**Security guardrails (legacy `rules/security.md`)**
+- **Input guardrail** before any LLM call: length (min 15 visible chars,
+  max from settings), prompt-injection patterns, PII, moderation; raises
+  `InputGuardrailViolation` — never fix-and-retry.
+- **Output guardrail**: schema re-validation, citation coverage, scope filter
+  (refuse off-topic), strip unsupported claims.
+- **Never logged**: API keys/tokens/headers, rendered prompts or template text,
+  request/response payload text, full provider exception bodies (log type +
+  message truncated to ≤400 chars). Log shapes and counts instead: `chars`,
+  `chunk_count`, `prompt_version`, `model`, tokens, latency, `cache_hit`.
+- **Input caps table** in the security rule: every free-text input has an explicit
+  maximum in the schema; every upload path has an extension allow-list and a
+  size cap; never rely on the client.
+- **Secrets**: only `.env` (gitignored, `.dockerignore`d, `.env.example` has
+  names + empty placeholders) and `Settings`; no `os.getenv` in new code; tests
+  use fake keys. Optional `X-Service-Token` middleware that is disabled when the
+  token is unset (cheap, matches legacy; not auth, just a door).
+
+**Contract, docs and CI gates**
+- **Route contract check**: `docs/contract/streamlit-consumed-routes.json` +
+  `scripts/check_contract.py` — every route the UI calls exists in the OpenAPI
+  schema with the right verb; a CI job, no server, no network.
+- **Docs link/structure test**: `tests/test_docs_links.py` — Markdown links and
+  backticked repo paths resolve, folder indexes link every file, every spec is
+  in `docs/decisions.md`.
+- **Container boundary pinned as data**: `tests/test_docker_setup.py` reads
+  compose/Dockerfile as YAML/text and asserts the invariants (only Streamlit
+  publishes a port, one image, probes per service, entrypoint runs migrations).
+- **`.dockerignore`**: `.env`, `.venv/`, `.git/`, `.codewhale/`, caches, `var/`,
+  `tests/`, `docs/`, `specs/`, `rules/`, `evals/`; one `build:` on one service,
+  BuildKit cache mount for `uv`, image not bloated with the uv cache.
+- **CI**: lint (ruff) → hermetic suite (dummy keys, never a real model in CI) →
+  route contract → smoke (mocked LLM, compose) → UI (Playwright) → docs check;
+  heavier jobs (mutation, performance, live LLM, evals) scheduled or manual.
+  `concurrency: cancel-in-progress`; `permissions: contents: read`.
+
+**Evals and smoke**
+- **Golden dataset CLI** (`evals/run.py`): in-process `TestClient` by default,
+  `--http` to hit a real server, `--limit`, `--output report.json` for diffing;
+  metrics: schema adherence, cost bounds, content recall (plus our recall@k,
+  MRR, top-1/top-3, abstention precision, citation coverage).
+- **Post-deploy smoke script** (`scripts/smoke_test.py`, stdlib only, no LLM by
+  default): UI answers on its public URL, UI health probe green, API NOT reachable
+  from the host, API reachable inside the network, a guarded route rejects an
+  unauthenticated call; `--with-llm` opts into one real call.
+- **Startup validation**: config/snapshot checks fail closed in production (raise)
+  and log a warning in development.
+- **Correlation**: one `request_id` and `trace_id` per request, echoed in the
+  response and attached to every structured log event and trace row.
+
+**Testing hygiene (from `rules/testing.md` of legacy)**
+- Hermetic by default: no `.env`, no DB, no Redis, no provider key; fake LLM
+  answers structured calls by `response_model`; `postgres` marker opt-in;
+  destructive fixtures delete only rows the test wrote (marker/prefix);
+  never import torch in a hermetic test; pure functions get pure tests;
+  mutation scoped to decision logic, run in Linux container, report mapped score
+  and unmapped count separately; report the baseline pass count and never let
+  the suite shrink unexplained.
+
 ## 5. Source migration (arancel-mx → this repo)
 
 Per Q2, ingestion must accept new files, so the `arancel-mx` extraction,
@@ -737,6 +850,16 @@ structured JSONB filter path.
   with `StrictUndefined`, versioned by directory, rendered by
   `shared/prompt_loader.py`, `prompt_version` echoed in responses. No f-string
   prompts. See §4.0 "Prompts module".
+- **2026-12-23** — Legacy cross-cutting practices adopted verbatim where they
+  apply (§4.13): dependency factories + `dependency_overrides`, no import-time
+  I/O, domain exceptions mapped in routers, `response_model` law, `/health`
+  liveness + `/health/ready` readiness, per-service compose healthchecks,
+  entrypoint migrations, usage ledger, idempotency key, Redis runtime toggles
+  with Settings fallback, exact+semantic cache with `log_only`, bounded retry
+  + timeouts, input/output guardrails, "never logged" list, input caps table,
+  route contract check, docs link test, container boundary test, `.dockerignore`,
+  CI job order, golden-dataset CLI runner, post-deploy smoke script, startup
+  validation, request_id/trace_id correlation.
 
 ## 8. Remaining open questions
 

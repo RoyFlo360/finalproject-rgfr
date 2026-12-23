@@ -58,3 +58,8 @@ the owning subsystem is specified.
   `StrictUndefined`, versioned by directory, rendered by
   `shared/prompt_loader.py`, `prompt_version` echoed in responses. A prompt edit
   is a single `.j2` file change; no f-string prompts.
+- **2026-12-23** — Legacy cross-cutting practices adopted where applicable
+  (`plan.md` §4.13): factories, no import-time I/O, domain exceptions,
+  liveness/readiness probes, usage ledger, idempotency, runtime toggles, cache,
+  guardrails, never-logged list, input caps, contract/docs/container tests,
+  evals CLI, smoke script, correlation ids.
