@@ -1,6 +1,6 @@
 # Plan — Customs Classification RAG (Mexico)
 
-Status: **draft v3 for review** — all design questions closed; awaiting sign-off to start M1 (no application code written yet).
+Status: **approved** — all design questions closed, all §9 gaps adopted (2026-12-23); implementation starts at M1 / spec 001. (No application code written yet.)
 Last updated: 2026-12-23
 
 ## 1. Purpose
@@ -134,7 +134,7 @@ Verified facts:
 - Authentication/multi-tenancy (single-user local for now; review later).
 - Real-time fetching of DOF changes (refresh is an explicit upload/ingest step).
 
-## 4. Proposed architecture
+## 4. Architecture
 
 ### 4.0 Architecture style
 
@@ -889,13 +889,14 @@ structured JSONB filter path.
 
 ## 8. Remaining open questions
 
-No blocking design question remains. The items in §9 are gaps to review before
-M1; each becomes a spec or an explicit non-goal.
+No design question remains. All §9 gaps were adopted on 2026-12-23; each
+becomes a spec or an explicit non-goal in the owning milestone. The plan is
+approved for implementation starting at **M1 / spec 001**.
 
-## 9. Gaps to review before M1
+## 9. Gaps resolved before M1
 
-Each item gives a proposed default. “Decision” marks what needs your answer; an
-unmarked item is a proposal to adopt unless you object.
+All items below are **adopted decisions (2026-12-23)**. Each becomes a spec or
+an explicit non-goal in the owning milestone.
 
 ### 9.1 Corpus scope (verified against the snapshot)
 - **Decision 2026-12-23**: include `arancel_mx_national_notes` (266 rows) and
@@ -918,7 +919,7 @@ unmarked item is a proposal to adopt unless you object.
 ### 9.2 Licensing and attribution
 - `arancel-mx` code is **Apache-2.0** (verified). Its `TERMS.md` covers the data;
   review it and ship a `NOTICE` file with the copied code attribution.
-  **Proposed**: include `NOTICE` at M1.
+  **Decision 2026-12-23**: include `NOTICE` at M1.
 
 ### 9.3 Ingestion execution and lifecycle
 - **Decision 2026-12-23**: in-process background task (no queue worker) for
@@ -926,11 +927,11 @@ unmarked item is a proposal to adopt unless you object.
   the Docker stack is turned on, and can be re-activated manually from the UI
   or API (new snapshot / append documents).
 - Idempotency: hash the uploaded artifact (SHA-256); re-uploading the same
-  snapshot is a no-op with status `unchanged`. **Proposed**.
+  snapshot is a no-op with status `unchanged`. **Decision 2026-12-23**.
 - Replace semantics: a new snapshot version supersedes the old one; old chunks
   are deleted after the new ones are committed (transactional swap), and the
   old snapshot row is kept for audit. Cost/time: ~26.6k chunks re-embedded per
-  new version (batching 100). **Proposed**.
+  new version (batching 100). **Decision 2026-12-23**.
 - Failure: run fails → previous active snapshot stays untouched.
 - Upload limits: max file size, allowed extensions, zip-bomb guard.
 
@@ -938,23 +939,23 @@ unmarked item is a proposal to adopt unless you object.
 - DuckDB snapshot → `hierarchical_structural`; uploaded PDF/DOCX/HTML/CSV/JSON/TXT
   → generic chunker (recursive/fixed) with page/section metadata. Comparison
   strategies stay internal to the chunking benchmark, not exposed in the UI.
-  **Proposed**.
+  **Decision 2026-12-23**.
 
 ### 9.5 API surface, citations and degradation
-- Endpoints not yet enumerated. Proposal: `POST /v1/classify`,
-  `GET /v1/health`, `POST /v1/ingest`, `GET /v1/ingest/{id}`,
-  `GET /v1/chunks/{id}`, `GET /v1/trace/{id}`,
+- Endpoints (decision 2026-12-23): `POST /v1/classify`,
+  `GET /v1/health`, `GET /v1/health/ready`, `POST /v1/ingest`,
+  `GET /v1/ingest/{id}`, `GET /v1/chunks/{id}`, `GET /v1/trace/{id}`,
   `POST /v1/reviews/{request_id}`, plus a rate-filter query param on
   classification. Fixed by the M1 spec.
 - **Answer contract**: see §4.11 for the planned final JSON schema.
 - Degradation matrix: LLM primary + fallback both fail → retrieval-only
   candidates with explicit “no generated explanation” and retry guidance;
   embedder failure → 503 retry; DB down → 503; empty retrieval → abstain.
-  **Proposed**; needs an explicit table in the API spec.
+  **Decision 2026-12-23**; needs an explicit table in the API spec.
 
 ### 9.6 Evaluation methodology
-- Golden set: who labels, how many cases, from where. **Proposed**: ~50 cases
-  with a human-reviewed gold code, stored in-repo as JSON, scored with
+- Golden set: who labels, how many cases, from where. **Decision 2026-12-23**:
+  ~50 cases with a human-reviewed gold code, stored in-repo as JSON, scored with
   `recall@k`, `MRR`, top-1/top-3 code accuracy, abstention precision and
   citation coverage; thresholds fixed in the evals spec. Reuse the
   `arancel-mx` benchmark contracts (`benchmark/classification.py`).
@@ -982,5 +983,5 @@ unmarked item is a proposal to adopt unless you object.
 - **Decision 2026-12-23**: Spanish UI (customs users); English code and docs.
 
 ### 9.10 Reranker default
-- **Proposed**: `cross-encoder/mmarco-mMiniLMv2-L12-H384-v1` (legacy default),
-  lazy-loaded, disabled by a settings flag, fake in the default suite.
+- **Decision 2026-12-23**: `cross-encoder/mmarco-mMiniLMv2-L12-H384-v1` (legacy
+  default), lazy-loaded, disabled by a settings flag, fake in the default suite.

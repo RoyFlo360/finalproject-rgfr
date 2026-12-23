@@ -20,8 +20,9 @@ confidence score, and an abstention path.
   The `.git` was moved here from the empty clone `../finalproject-rgfr`.
 - **State:** planning only. No application code, no `src/`, no configs, no
   `pyproject.toml` yet. `plan.md` is draft v3 with all design questions closed.
-- **Next step:** user sign-off on the plan, then **M1 / spec 001** (repo
-  skeleton, config, docker compose, health, Alembic baseline, CI).
+- **Next step:** plan approved for implementation (all §9 gaps adopted
+  2026-12-23). Start **M1 / spec 001** (repo skeleton, config, docker compose,
+  health, Alembic baseline, CI).
 
 ## 2. Reference repositories (read-only)
 
@@ -123,12 +124,17 @@ confidence score, and an abstention path.
 | Prompts | Top-level `prompts/` folder: `prompts/<use_case>/<version>/<role>.j2`, one file per role, Jinja2 + `StrictUndefined`, versioned by directory, rendered by `shared/prompt_loader.py`, `prompt_version` echoed in responses. Prompt edit = one `.j2` file change. No f-string prompts. |
 | Legacy cross-cutting practices | Adopted in `plan.md` §4.13: dependency factories + `dependency_overrides`, no import-time I/O, domain exceptions mapped in routers, `response_model` law, `/health` liveness + `/health/ready` readiness, per-service healthchecks, entrypoint migrations, usage ledger, idempotency key, Redis runtime toggles, exact+semantic cache (`log_only`), bounded retries/timeouts, input/output guardrails (moderation optional via `MODERATION_ENABLED`, off by default), no CORS (no browser client), never-logged list, input caps table, route contract check, docs link test, container boundary test, `.dockerignore`, CI job order, evals CLI, smoke script, startup validation, request_id/trace_id correlation. |
 
-Still **proposed** (adopt unless user objects): `NOTICE` at M1; upload limits;
-generic recursive chunker for uploaded docs; endpoint list in `plan.md` §9.5;
-~50-case golden set with recall@k/MRR/accuracy/abstention/citation coverage;
-reranker `cross-encoder/mmarco-mMiniLMv2-L12-H384-v1` lazy + flag-disabled;
-M1 ships `LICENSE`, `NOTICE`, `.env.example`, `.gitignore`, `AGENTS.md`,
-`README.md`, `uv.lock`, `.github/workflows/ci.yml`.
+All §9 gaps were **adopted 2026-12-23**: `NOTICE` at M1; upload limits (max
+file size, allow-list, zip-bomb guard); generic recursive/fixed chunker for
+uploaded docs (comparison strategies internal); endpoint list (`POST /v1/classify`,
+`GET /v1/health`, `GET /v1/health/ready`, `POST /v1/ingest`, `GET /v1/ingest/{id}`,
+`GET /v1/chunks/{id}`, `GET /v1/trace/{id}`, `POST /v1/reviews/{request_id}`,
+rate-filter param) + degradation matrix; ~50-case golden set with
+recall@k/MRR/top-1/top-3/abstention precision/citation coverage; reranker
+`cross-encoder/mmarco-mMiniLMv2-L12-H384-v1` lazy + flag-disabled + fake in
+default suite; idempotency by SHA-256 with status `unchanged`; transactional
+snapshot swap; M1 ships `LICENSE`, `NOTICE`, `.env.example`, `.gitignore`,
+`AGENTS.md`, `README.md`, `uv.lock`, `.github/workflows/ci.yml`.
 
 ## 4. Planned answer contract (example, dummy values shaped by real snapshot)
 
@@ -263,11 +269,11 @@ enforces it. Rule of thumb: if it can bite twice, it becomes a gotcha.
    tests, an autouse fixture stubs the dependency factories; the real model is
    only reachable behind `RAG_LIVE_LLM=1`.
 
-## 8. Open items (none blocking)
+## 8. Open items
 
-- Adopt/decline the remaining "Proposed" defaults in `plan.md` §9.2–§9.10.
-- Then sign-off → **M1 / spec 001**: repo skeleton, config, docker compose,
-  health, Alembic baseline, CI (lint, hermetic pytest, docs link check).
+None. All §9 gaps were adopted on 2026-12-23. Start **M1 / spec 001**: repo
+skeleton, config, docker compose, health, Alembic baseline, CI (lint, hermetic
+pytest, docs link check).
 
 ## 9. Useful facts for verification
 

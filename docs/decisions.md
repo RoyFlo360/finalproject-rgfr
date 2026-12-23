@@ -69,3 +69,7 @@ the owning subsystem is specified.
 - **2026-12-23** — No CORS for now (Streamlit calls the API server-side, no
   browser origin); moderation is an optional input-guardrail layer behind
   `MODERATION_ENABLED`, off by default.
+- **2026-12-23** — All §9 gap defaults **adopted**: `NOTICE` at M1; upload
+  limits; generic chunker for uploaded docs; endpoint list + degradation matrix;
+  ~50-case golden set; reranker default; idempotency `unchanged`; transactional
+  snapshot swap; M1 repo hygiene files. No open design questions remain.
