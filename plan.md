@@ -761,6 +761,21 @@ Verified in `../master_ai_engineering_lidr` (`rules/*.md`, `app/health.py`,
   and unmapped count separately; report the baseline pass count and never let
   the suite shrink unexplained.
 
+**Gotchas list (numbered, append-only — adopt from legacy `AGENTS.md`)**
+- When the project has code, `AGENTS.md` carries a numbered **“gotchas that
+  have already bitten”** list, like the legacy project did (it reached 117).
+  One entry per trap that cost real time: a one-line symptom, the cause, the
+  rule that prevents it, and the file that enforces it.
+- Append-only: entries are never renumbered or deleted; a fixed trap is marked
+  with the commit/spec that fixed it. Rule of thumb: if it can bite twice, it
+  becomes a gotcha.
+- The first entries are already known from planning and seed the list: one
+  image serves API and Streamlit so healthchecks live per service in compose,
+  not in the Dockerfile; `.gitignore` does not untrack, so `.codewhale/` needed
+  `git rm --cached`; 11,393 descriptions are under 25 chars so leaf-only
+  chunking would under-retrieve; rates live in metadata so a rate change never
+  needs re-embedding; mutate defaults must never reach a real model.
+
 ## 5. Source migration (arancel-mx → this repo)
 
 Per Q2, ingestion must accept new files, so the `arancel-mx` extraction,

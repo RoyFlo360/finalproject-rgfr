@@ -210,8 +210,9 @@ are stripped by the output guardrail.
 
 - `plan.md` — draft v3: purpose, reference context, scope, architecture (§4.0
   modules/ports, §4.1-4.10 pipeline/retrieval/UI/observability/docker/ingest),
-  §4.11 answer contract, §4.12 review record, migration, milestones M0–M12,
-  decisions log (§7), gaps (§9).
+  §4.11 answer contract, §4.12 review record, §4.13 legacy cross-cutting
+  practices + gotchas discipline, migration, milestones M0–M12, decisions log
+  (§7), gaps (§9).
 - `docs/README.md`, `docs/decisions.md`, `docs/decisions/0000-template.md`.
 - `rules/README.md`, `rules/testing.md`, `rules/documentation.md`.
 - `specs/README.md`, `specs/TEMPLATE.md`.
@@ -237,14 +238,38 @@ are stripped by the output guardrail.
 6. Git: origin is `https://github.com/RoyFlo360/finalproject-rgfr.git`.
    The initial commit of planning docs may or may not exist yet — check
    `git log --oneline`; never force-push, never commit secrets.
+7. When a trap bites twice, append a numbered entry to §7 (gotchas). Never
+   renumber or delete an entry; mark fixed ones with the commit/spec.
 
-## 7. Open items (none blocking)
+## 7. Gotchas that have already bitten
+
+Numbered, append-only (legacy project reached 117; this list starts at 5).
+One line of symptom, the cause, the rule that prevents it, the file that
+enforces it. Rule of thumb: if it can bite twice, it becomes a gotcha.
+
+1. **Healthcheck in the Dockerfile marks the UI unhealthy.** One image serves
+   both API and Streamlit; a `HEALTHCHECK` probing port 8000 runs inside the
+   Streamlit container. Probes live per service in `docker-compose.yml`.
+2. **`.gitignore` does not untrack a file.** Adding `.codewhale/` to
+   `.gitignore` left `.codewhale/instructions.md` tracked; it needed
+   `git rm --cached`. Enforcement: `git ls-files` review, not the ignore file.
+3. **Leaf-only chunking under-retrieves.** 11,393 of 26,648 descriptions are
+   under 25 characters (many "Las demás."); the text lives on the coarse levels.
+   Rule: chunk all levels (`hs2`..`nico10`) with the ancestor path in text.
+4. **Embedding rates makes re-embedding mandatory on every rate change.** Rule:
+   rates live in metadata only (option B); resolve from the record at answer
+   time with `rate_effective_from/to`. See `plan.md` §4.4.
+5. **A mutated default reaches a real model.** In mutation runs and hermetic
+   tests, an autouse fixture stubs the dependency factories; the real model is
+   only reachable behind `RAG_LIVE_LLM=1`.
+
+## 8. Open items (none blocking)
 
 - Adopt/decline the remaining "Proposed" defaults in `plan.md` §9.2–§9.10.
 - Then sign-off → **M1 / spec 001**: repo skeleton, config, docker compose,
   health, Alembic baseline, CI (lint, hermetic pytest, docs link check).
 
-## 8. Useful facts for verification
+## 9. Useful facts for verification
 
 - Snapshot level counts: `select level, count(*) from arancel_mx group by 1`
   → hs2 97, hs4 1235, hs6 5619, fraccion8 8183, nico10 11514.
