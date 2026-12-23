@@ -1,0 +1,256 @@
+# AGENTS.md — Cold-start context for the next agent
+
+**Read this first. Then read `plan.md` §4.0, §4.6, §4.11, §7, §9 and
+`rules/testing.md` + `rules/documentation.md`.** This file is the handoff from
+the planning conversation (2026-12-23). It summarizes what was decided, what was
+verified, and where everything lives so nothing is lost when the agent changes.
+
+## 1. What this project is
+
+A **Mexican customs classification RAG** (HS / LIGIE fracción / NICO) that
+supports **human review** of tariff classification. A user describes goods in
+natural language and the system returns candidate codes with the hierarchy path,
+justification steps, citations to the source document, a deterministic
+confidence score, and an abstention path.
+
+- **Framing (user-approved):** the RAG output is **never** the final decision.
+  A human reviews and decides. No LLM output is a legal determination.
+- **Repo:** `https://github.com/RoyFlo360/finalproject-rgfr` (origin), branch
+  `main`, workspace `C:\Users\dadan\OneDrive\Documentos\ai_master\final_project`.
+  The `.git` was moved here from the empty clone `../finalproject-rgfr`.
+- **State:** planning only. No application code, no `src/`, no configs, no
+  `pyproject.toml` yet. `plan.md` is draft v3 with all design questions closed.
+- **Next step:** user sign-off on the plan, then **M1 / spec 001** (repo
+  skeleton, config, docker compose, health, Alembic baseline, CI).
+
+## 2. Reference repositories (read-only)
+
+- `../master_ai_engineering_lidr` — legacy RAG project (patterns to copy).
+- `../arancel-mx` — customs data product; **`data/` holds the snapshot**.
+  Its `AGENTS.md` is deliberately **ignored** as project law (user decision);
+  keep its data-integrity practices (provenance, no invented facts).
+
+### 2.1 What the legacy RAG project gave us (verified)
+
+- Stack: Python 3.14, `uv`, FastAPI, SQLAlchemy + Alembic, Postgres 16 +
+  `pgvector`, Redis (optional), Streamlit as HTTP-only client, pytest,
+  structlog, Pydantic Logfire, LiteLLM.
+- Layers: routers (HTTP only) → services → domain → persistence; `lru_cache`d
+  lazy dependency factories (`app/dependencies.py`); `dependency_overrides` in
+  tests; domain exceptions mapped in routers.
+- Chunk contract: `chunk_id`, `text`, `metadata`, `token_count`; `Chunker` ABC
+  with `strategy_name`; 8 strategies (structural, fixed_size, recursive,
+  semantic, sentence_window, hierarchical, contextual_retrieval, propositional).
+- Embeddings: OpenAI `text-embedding-3-small`, 1536 dims, batch 100.
+- Vector store: `documents` 1–N `chunks`; `embedding Vector(1536)` nullable;
+  `metadata JSONB` GIN; HNSW `vector_cosine_ops` m=16 ef_construction=128
+  ef_search=40; FTS `content_tsv` + GIN.
+- Retrieval: hybrid vector + lexical → RRF (k=60) → multilingual cross-encoder
+  rerank → context assembler → grounding gate.
+- Query reformulation (`app/generation/rag/query_reformulator.py`): one LLM call
+  → structured `EstimationQuery` (summary, search_query, optional sector,
+  technologies, project_year, confidence, source); fallback to truncated text
+  with capped confidence; optional fields used as retrieval filters. No
+  multi-query/HyDE in legacy.
+- Observability in legacy: **structlog + Pydantic Logfire only**; no Sentry,
+  Langfuse, OpenTelemetry or Prometheus. Error tracking = structured events +
+  Logfire + (here) `trace_events`.
+- Rules pattern: `docs/` descriptive, `rules/` prescriptive, `specs/NNN-*.md`
+  decision records, `evals/` golden datasets, `tests/test_docs_links.py`.
+
+### 2.2 What `arancel-mx` gave us (verified 2026-12-23)
+
+**Snapshot** `../arancel-mx/data/`:
+- `arancel_mx.duckdb` (39,071,744 B), `arancel_mx.csv` (20,076,196),
+  `arancel_mx.json` (40,371,577), `manifest.json` (23,488),
+  `official-sources.tar.gz` (20,706,652), `SHA256SUMS`.
+- `dataset_version = 2026.12.23.r0001`, `schema_version = 2`,
+  `effective_as_of = 2026-12-23`, `row_count = 26648`.
+- `arancel_mx` view columns include: `record_id`, `record_version`,
+  `is_current`, `code`, `formatted_code`, `level`, `hs2`, `hs4`, `hs6`,
+  `fraccion8`, `nico2`, `nico10`, `name`, `description`, `unit_code`,
+  `unit_name`, `igi_text`, `igi_kind`, `igi_value`, `ige_text`, `ige_kind`,
+  `ige_value`, `ligie_version`, `dataset_version`, `record_hash`,
+  `validity_basis`, dates, `primary_source_document_id`,
+  `primary_source_authority`, `primary_source_url`, `source_document_ids_json`.
+- Levels: hs2 97, hs4 1235, hs6 5619, fraccion8 8183, nico10 11514.
+- 11,393 / 26,648 descriptions are under 25 chars (many "Las demás." / "Los
+  demás.") → coarse levels carry the text; **chunk all levels**.
+- Auxiliary views: `arancel_mx_national_notes` (266 rows: chapter,
+  note_number, text, effective dates, source_document_id),
+  `arancel_mx_nom_requirements` (3,305 rows: fraction8, numeral,
+  numeral_meaning, nom, scope, nico_json, annex_page, source_document_id),
+  `source_document` (11 rows).
+- **GIR / Reglas Complementarias are NOT in the DuckDB.** They are in
+  `official-sources.tar.gz` → `official-sources/ligie-consolidated.pdf`
+  (894 pages, Última Reforma DOF 29-12-2025); GIR + complementary rules around
+  **pages 848–850** (verified by reading the PDF). Need a GIR extractor.
+- `arancel-mx` code is **Apache-2.0**; ship `NOTICE` with attribution; review
+  its `TERMS.md` for the data.
+- Reusable parsers (copy into this repo, **not** a dependency):
+  `parsers/{workbooks,profiles,nom_annex,decrees,documents,legal_operations,legal_tariff_operations}.py`,
+  `domain/normalization.py`, `pipeline/hierarchy.py`, reconciliation modules,
+  DuckDB schema constants.
+- Exclude from corpus: `nico_proposal*`, `nico_version`/amendments (historical),
+  `weighted_tariff_indicator` (analytic).
+
+## 3. Decisions (all made 2026-12-23)
+
+| Topic | Decision |
+| --- | --- |
+| Architecture | **Modular monolith** at system level + **hexagonal selectively** inside AI-facing modules (`corpus`, `retrieval`, `classification`). Modules: `corpus`, `retrieval`, `classification`, `observability`, `shared`, `api`, `ui`, `evals`. One-way deps; module internals private; ports are core-owned Protocols with real adapters + test fakes. See `plan.md` §4.0. |
+| Embeddings | OpenAI `text-embedding-3-small`, 1536 dims (Spanish supported). Alternatives (e5-large 1024, bge-m3 1024, e5-base 768, jina-v3 1024) are not 1536-native. |
+| LLM | DeepSeek flash primary, **gpt-6-luna** fallback ($0.10/M in, $0.50/M out, $0.01/M cached in). |
+| Chunking | Principal `hierarchical_structural`, **all levels** hs2..nico10, ancestor path in text. Comparison strategies exist but stay internal. |
+| Rates | **Option B — metadata only**, never embedded. Resolved from the record at answer time with `rate_effective_from/to`. Rate questions use a structured JSONB filter path. |
+| Corpus | `arancel_mx` hierarchy + national notes (266) + NOM requirements (3,305) + GIR/complementary rules + uploaded docs. |
+| Formats | XLSX, PDF, HTML, DOCX, CSV, JSON, TXT + DuckDB read-only. |
+| Ingestion | In-process background task; **auto-runs on first Docker start**; re-triggerable from UI/API; SHA-256 idempotency; replace snapshot vs append docs; failed run leaves active snapshot untouched. |
+| Storage | Postgres 16 + pgvector; HNSW default (cosine ops); JSONB metadata; FTS Spanish; tables: `documents`, `chunks`, `ingest_runs`, `dataset_snapshots`, `trace_events`, `review_decisions`. |
+| Caching | **Redis enabled** (exact + semantic, `redis/redis-stack` RediSearch) with provider prompt caching as fallback; Redis off critical path. |
+| Observability | structlog + Pydantic Logfire (same as legacy); traces persisted in Postgres **and** Logfire; no dedicated error vendor. Query text **redacted** before Logfire export. |
+| UI | Streamlit, Spanish UI, English code/docs, HTTP-only client, only published port. |
+| Auth | Single-user local; no auth for now. |
+| Confidence | Deterministic rubric (retrieval similarity, rerank score, candidate agreement, evidence coverage); LLM self-report advisory only; threshold + abstention. |
+| Structured extraction | Confirmed for v1: typed `ClassificationQuery` with `missing_facets[]`; nothing invented. |
+| Query min length | **15 visible characters** after normalization; `min_length=15` in schema; API 422 `query_too_short`; UI inline error "La consulta debe tener al menos 15 caracteres". |
+| Query reformulation | Normalize → 15-char check → structured extraction → rewriting into search_query + description-level + heading-level variants + optional multi-query; **no HyDE / no invented tariff code**; fallback to cleaned text with capped confidence. |
+| Reviewer feedback | Persisted in `review_decisions`; feeds the golden set. |
+| Python | 3.14. |
+| Testing | TDD + BDD (Gherkin `.feature`, `@smoke`), white/gray/black box, BVA, decision tables, pairwise, state transition, contract, integration, e2e, Playwright UI, security + maintainability first-class, performance, regression, mutation. LLM mocked by default; live LLM behind `RAG_LIVE_LLM=1` / `@live_llm`. See `rules/testing.md`. |
+| Documentation | Every feature needs a spec in `specs/` (no spec, no code); docs/README updated in the same change. See `rules/documentation.md`. |
+| `arancel-mx` reuse | Copy code in and modify; not a dependency. |
+
+Still **proposed** (adopt unless user objects): `NOTICE` at M1; upload limits;
+generic recursive chunker for uploaded docs; endpoint list in `plan.md` §9.5;
+~50-case golden set with recall@k/MRR/accuracy/abstention/citation coverage;
+reranker `cross-encoder/mmarco-mMiniLMv2-L12-H384-v1` lazy + flag-disabled;
+M1 ships `LICENSE`, `NOTICE`, `.env.example`, `.gitignore`, `AGENTS.md`,
+`README.md`, `uv.lock`, `.github/workflows/ci.yml`.
+
+## 4. Planned answer contract (example, dummy values shaped by real snapshot)
+
+Full JSON with variants/extracted/justification/citations/confidence/review/trace
+is in `plan.md` §4.11. Compact shape:
+
+```json
+{
+  "request_id": "req_01JQ8Z4K9M2T",
+  "trace_id": "tr_01JQ8Z4K9M2T",
+  "status": "answered",
+  "abstained": false,
+  "query": {
+    "text": "leche en polvo descremada para importar a México",
+    "normalized_terms": ["leche en polvo", "descremada"],
+    "reformulated": "Leche en polvo o en pastillas, descremada, fracción 0402.10",
+    "reformulation_model": "deepseek-flash",
+    "variants": ["leche en polvo descremada", "leche en polvo o en pastillas"],
+    "extracted": {
+      "product_terms": ["leche en polvo", "descremada"],
+      "material": null, "use": null, "presentation": "polvo",
+      "brand_or_model": null, "origin_country": null,
+      "destination_regime": "import", "hinted_codes": [],
+      "rate_question": false,
+      "missing_facets": ["material", "use", "origin_country"]
+    },
+    "source": "llm", "confidence": 0.8
+  },
+  "result": {
+    "code": "04021001", "formatted_code": "0402.10.01", "level": "fraccion8",
+    "description": "Leche en polvo o en pastillas.",
+    "path": [
+      {"level": "hs2", "code": "04", "description": "Leche y productos lácteos; ..."},
+      {"level": "hs4", "code": "0402", "description": "Leche y nata (crema), ..."},
+      {"level": "hs6", "code": "040210", "description": "En polvo, gránulos ..."},
+      {"level": "fraccion8", "code": "04021001", "description": "Leche en polvo o en pastillas."}
+    ],
+    "rates": {
+      "igi": {"text": "45", "kind": "ad_valorem", "value": 45.0},
+      "ige": {"text": "Ex.", "kind": "exento", "value": 0.0},
+      "unit": "Kg", "rate_effective_from": "2022-12-12",
+      "rate_effective_to": null, "validity_basis": "legal"
+    },
+    "dataset_version": "2026.12.23.r0001", "ligie_version": "LIGIE-2022"
+  },
+  "candidates": [
+    {"rank": 1, "code": "04021001", "formatted_code": "0402.10.01", "score": 0.91, "rerank_score": 0.87, "reason": "..."},
+    {"rank": 2, "code": "04021099", "formatted_code": "0402.10.99", "score": 0.62, "rerank_score": 0.41, "reason": "..."}
+  ],
+  "justification": {
+    "summary": "...",
+    "steps": [
+      {"step": 1, "claim": "...", "evidence_chunk_ids": ["chunk_04_note_1"], "citation_ids": ["cit_01"], "rule_id": "GIR-1"}
+    ]
+  },
+  "citations": [
+    {"citation_id": "cit_01", "chunk_id": "chunk_04_note_1", "kind": "national_note", "...": "..."}
+  ],
+  "confidence": {
+    "score": 0.84, "band": "high", "threshold": 0.70,
+    "components": {"retrieval_similarity": 0.88, "rerank_score": 0.87, "candidate_agreement": 0.75, "evidence_coverage": 1.0},
+    "rationale": "..."
+  },
+  "missing_evidence": [],
+  "related_requirements": {"noms": [], "national_notes": [], "gir_rules": []},
+  "guardrails": {"input": "pass", "retrieval": "pass", "output": "pass", "citation_coverage": 1.0, "unsupported_claims_removed": 0},
+  "review": {"required": true, "state": "pending", "endpoint": "POST /v1/reviews/req_01JQ8Z4K9M2T", "disclaimer": "Sugerencia de apoyo a la revisión humana. No constituye una determinación legal ni una clasificación arancelaria vinculante."},
+  "generation": {"model": "deepseek-flash", "fallback_used": false, "prompt_version": "classify-v1", "tokens_in": 4210, "tokens_out": 512, "cost_usd": 0.0009, "cache_hit": "miss"},
+  "trace": {"latency_ms": 1840, "stages_ms": {"reformulate": 310, "retrieve": 120, "rerank": 240, "generate": 1050, "guard": 120}, "retrieved_chunk_ids": []}
+}
+```
+
+Variants: `status: "abstained"` (result null, band `insufficient`, `missing_evidence`
+populated) and `status: "no_evidence"` (empty retrieval, candidates `[]`, retry
+guidance). Every `justification.steps[].claim` must cite a chunk; uncited claims
+are stripped by the output guardrail.
+
+## 5. Files in this repo (what exists now)
+
+- `plan.md` — draft v3: purpose, reference context, scope, architecture (§4.0
+  modules/ports, §4.1-4.10 pipeline/retrieval/UI/observability/docker/ingest),
+  §4.11 answer contract, §4.12 review record, migration, milestones M0–M12,
+  decisions log (§7), gaps (§9).
+- `docs/README.md`, `docs/decisions.md`, `docs/decisions/0000-template.md`.
+- `rules/README.md`, `rules/testing.md`, `rules/documentation.md`.
+- `specs/README.md`, `specs/TEMPLATE.md`.
+- `.codewhale/instructions.md` — project instructions (read `plan.md` first,
+  reference repos read-only, no code before approval, spec-first).
+- `.gitignore` — Python/env/duckdb/agent state/IDE.
+- `AGENTS.md` — this file.
+
+## 6. Working protocol for the next agent
+
+1. Read `plan.md` and `rules/testing.md` + `rules/documentation.md` before
+   acting. Do not write code until the user signs off on the plan.
+2. Every feature: spec in `specs/NNN-<slug>.md` (status Draft → Accepted →
+   Implemented with real evidence) before code; tests in the required
+   categories; docs/rules updated in the same change.
+3. Never invent dataset facts; read from the snapshot and record
+   `dataset_version`. No LLM output presented as a legal determination.
+4. Reference repos are read-only: never edit `../arancel-mx` or
+   `../master_ai_engineering_lidr`.
+5. Evidence, not assertions: paste commands and output; no passing claim without
+   a run. Default tests hermetic; live LLM only behind `RAG_LIVE_LLM=1`.
+6. Git: origin is `https://github.com/RoyFlo360/finalproject-rgfr.git`.
+   The initial commit of planning docs may or may not exist yet — check
+   `git log --oneline`; never force-push, never commit secrets.
+
+## 7. Open items (none blocking)
+
+- Adopt/decline the remaining "Proposed" defaults in `plan.md` §9.2–§9.10.
+- Then sign-off → **M1 / spec 001**: repo skeleton, config, docker compose,
+  health, Alembic baseline, CI (lint, hermetic pytest, docs link check).
+
+## 8. Useful facts for verification
+
+- Snapshot level counts: `select level, count(*) from arancel_mx group by 1`
+  → hs2 97, hs4 1235, hs6 5619, fraccion8 8183, nico10 11514.
+- Example row: `04021001` → "Leche en polvo o en pastillas.", IGI 45
+  ad_valorem, IGE Ex., unit Kg; `04021099` → "Las demás.", IGI compuesta.
+- NOM example: fraction 04021001 → `NOM-222-SCFI/SAGARPA-2018` numeral 1,
+  annex page 481, scope "Únicamente: Leche en polvo o deshidratada descremada."
+- GIR PDF: `../arancel-mx/data/official-sources.tar.gz` →
+  `official-sources/ligie-consolidated.pdf` pages ~848–850.
+- `arancel-mx` license: Apache-2.0.
+- Legacy pytest/CI workflow: `.github/workflows/ci.yml` (lint → hermetic tests
+  with dummy keys → route contract check).

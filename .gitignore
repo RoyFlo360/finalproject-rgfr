@@ -1,0 +1,29 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.mutmut_cache/
+*.egg-info/
+
+# Env and secrets
+.env
+.env.*
+!.env.example
+
+# Local data / runtime
+var/
+*.duckdb
+*.duckdb.wal
+*.sqlite
+
+# Tool state (local agent transcripts, IDE)
+.codewhale/state/
+.idea/
+
+# OS
+.DS_Store
+Thumbs.db
