@@ -8,29 +8,49 @@ approved [`plan.md`](../plan.md) fixes scope.
 
 | File | State | Read it when you are |
 | --- | --- | --- |
-| [testing.md](testing.md) | **active** | writing tests, adding a suite, choosing a technique, judging a mutation run |
-| [documentation.md](documentation.md) | **active** | writing a spec, updating docs or rules, closing out a change |
-| [development.md](development.md) | **active** | placing code, adding a route or a dependency factory |
-| [pipeline.md](pipeline.md) | planned | touching stage order or the cleaning separation |
-| [data.md](data.md) | planned | loading a DuckDB/CSV/PDF snapshot, handling provenance |
-| [chunking.md](chunking.md) | planned | touching the chunk contract or a strategy |
-| [retrieval.md](retrieval.md) | planned | touching hybrid retrieval, fusion, reranking, confidence |
-| [api.md](api.md) | planned | adding or changing an endpoint, status code or error body |
-| [qa.md](qa.md) | planned | deciding whether a change is done and what evidence to paste |
-| [security.md](security.md) | planned | handling secrets, input caps, guardrails, uploads |
-| [closeout.md](closeout.md) | planned | finishing a change: which files must be updated |
+| [testing.md](testing.md) | active | writing tests, adding a suite, choosing a technique, judging a mutation run |
+| [documentation.md](documentation.md) | active | writing a spec, updating docs or rules, closing out a change |
+| [development.md](development.md) | active | placing code, adding a route, a port, a fake or a dependency factory |
+| [api.md](api.md) | active | adding or changing an endpoint, status code or error body |
+| [pipeline.md](pipeline.md) | active | touching stage order, cleaning separation or ingestion failure semantics |
+| [data.md](data.md) | active | loading a DuckDB/CSV/PDF snapshot, handling provenance, schema and indexes |
+| [chunking.md](chunking.md) | active | touching the chunk contract, the text format or a strategy |
+| [retrieval.md](retrieval.md) | active | touching hybrid retrieval, fusion, reranking or the rate filter path |
+| [security.md](security.md) | active | handling secrets, input caps, uploads, the scope gate, guardrails |
+| [qa.md](qa.md) | active | deciding whether a change is done and what evidence to paste |
+| [closeout.md](closeout.md) | active | finishing a change: which files must be updated |
+
+All rule files are active. A rule that governs a PLANNED subsystem (pipeline,
+data, chunking, retrieval) is in force for the change that implements that
+subsystem: its code lands against the rule, not before it.
 
 ## Precedence
 
 1. Code and tests.
-2. `plan.md` (approved scope).
-3. These rules.
-4. Descriptive docs in `docs/`.
+2. Implemented spec (`specs/`).
+3. `plan.md` (approved scope).
+4. `AGENTS.md`.
+5. These rules.
+6. Descriptive docs in `docs/`.
 
 A conflict is a defect in the lower source; fix it in the same change.
 
+## Where content lives
+
+| Content | Location |
+| --- | --- |
+| Quickstart, how to run | `README.md` |
+| Approved scope and architecture | `plan.md` |
+| Why a decision was made, with verification | `specs/NNN-*.md` |
+| What the system **is** | `docs/` |
+| What a change **must** do | `rules/` |
+| Agent/operator orientation | `AGENTS.md` |
+
 ## Status
 
-The project is at M1 (repository skeleton). `testing.md`, `documentation.md` and
-`development.md` are active. The remaining rule files are drafted with the
-subsystem they govern.
+The project is at M1 (repository skeleton): the app factory, health probes,
+compose stack, Alembic baseline and the hermetic suite exist. Specs 002–006
+are accepted and their subsystems are PLANNED — not yet implemented. Every rule
+file is active; the CLAUDE.md and mockup files are not rule sources. The
+docs link test (`tests/test_docs_links.py`) enforces that this index and the
+docs index link every file in their folder.

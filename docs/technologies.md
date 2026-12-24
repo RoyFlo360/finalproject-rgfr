@@ -1,0 +1,115 @@
+# Technologies
+
+Python version, dependencies, models, prices and limits. Versions are the
+resolved versions in the local environment (`uv.lock`); the declared range is
+from `pyproject.toml`.
+
+## Runtime
+
+| Item | Value |
+| --- | --- |
+| Python | 3.14 (`requires-python = ">=3.14"`, ruff `target-version = "py314"`) |
+| Package manager | `uv` (lockfile `uv.lock`, build backend `uv_build`) |
+| License | Apache-2.0 (`LICENSE`, `NOTICE`) |
+| Container base | `python:3.14-slim` |
+
+## Dependencies (`pyproject.toml`)
+
+| Package | Declared | Resolved | Used for |
+| --- | --- | --- | --- |
+| `fastapi` | `>=0.115` | 0.168.4 | HTTP app and routers |
+| `uvicorn[standard]` | `>=0.30` | 0.58.0 | ASGI server |
+| `pydantic-settings` | `>=2.5` | 2.16.4 | `Settings` in `src/customs_rag/shared/config.py` |
+| `sqlalchemy` | `>=2.0` | 2.1.10 | engine/session, ORM |
+| `alembic` | `>=1.13` | 1.20.1 | migrations |
+| `psycopg[binary]` | `>=3.1` | 3.3.11 | Postgres driver (`postgresql+psycopg://`) |
+| `pgvector` | `>=0.3` | 0.5.1 | `vector(1536)` column and operators |
+| `redis` | `>=5.0` | 8.2.1 | readiness probe and cache |
+| `structlog` | `>=24.1` | 26.1.0 | structured logging |
+| `jinja2` | `>=3.1` | 3.1.6 | prompt templates (PLANNED loader exists) |
+| `duckdb` | `>=1.0` | 2.0.1 | read-only snapshot source |
+| `pypdf` | `>=5.0` | 7.4.2 | PDF extraction and GIR parsing |
+| `python-docx` | `>=1.1` | 1.2.0 | DOCX extraction |
+| `openpyxl` | `>=3.1` | 3.1.5 | XLSX extraction |
+| `python-multipart` | `>=0.0.9` | 0.0.37 | multipart uploads on `/v1/ingest` |
+| `openai` | `>=1.0` | 3.76.1 | embeddings adapter |
+| `litellm` | `>=1.83,<2` | 1.115.0 | LLM routing and fallback |
+| `tiktoken` | `>=0.7` | 0.14.0 | token counts (`cl100k_base`) |
+
+Development group (`[dependency-groups] dev`):
+
+| Package | Declared | Resolved | Used for |
+| --- | --- | --- | --- |
+| `pytest` | `>=8.3` | 9.2.0 | test runner |
+| `pytest-bdd` | `>=8.0` | 9.0.1 | Gherkin features |
+| `httpx` | `>=0.27` | 0.29.0 | TestClient HTTP, integration tests |
+| `ruff` | `>=0.14` | 0.17.8 | lint (rules `E`, `F`, `W`, `I`, `B`, `UP`; line length 100, `E501` ignored) |
+| `pyyaml` | `>=6.0` | 6.0.5 | reading `docker-compose.yml` in container tests |
+| `mutmut` | `==3.8.1` | 3.8.1 | mutation testing (Linux container only) |
+
+`sentence_transformers` and `torch` (the optional cross-encoder reranker) are
+**not** declared dependencies: the reranker is a lazy optional import inside
+the adapter, and the default suite uses the no-op and fake rerankers.
+
+Pydantic itself (2.14.4 locally) arrives with FastAPI and pydantic-settings.
+
+## Models
+
+| Purpose | Model | Details |
+| --- | --- | --- |
+| Embeddings | OpenAI `text-embedding-3-small` | 1536 dimensions; batches of 100 (`EMBEDDING_BATCH_SIZE`); SQL column `vector(1536)` |
+| LLM primary | `deepseek/deepseek-flash` (`LLM_PRIMARY_MODEL`) | via LiteLLM, native structured output `response_format: json_schema` |
+| LLM fallback | `gpt-6-luna` (`LLM_FALLBACK_MODEL`) | tried once when the primary fails; `generation.fallback_used=true` |
+| Reranker | `cross-encoder/mmarco-mMiniLMv2-L12-H384-v1` (`RERANK_MODEL`) | disabled by default (`RERANK_ENABLED=false`), lazy-loaded |
+
+The `LLMClient` port has two adapters: `LiteLLMClient` (real) and
+`FakeLLMClient` (deterministic, selected by `LLM_FAKE=true`). `instructor` is
+deliberately not a dependency (native structured output is used).
+
+## Prices
+
+Prices are settings (USD per 1 million tokens) in `src/customs_rag/shared/config.py`:
+
+| Setting | Default | Applies to |
+| --- | --- | --- |
+| `PRICE_DEEPSEEK_FLASH_IN` | 0.15 | primary input |
+| `PRICE_DEEPSEEK_FLASH_OUT` | 0.60 | primary output |
+| `PRICE_GPT_6_LUNA_IN` | 0.10 | fallback input |
+| `PRICE_GPT_6_LUNA_OUT` | 0.50 | fallback output |
+| `PRICE_GPT_6_LUNA_CACHED_IN` | 0.01 | fallback cached input |
+| `PRICE_EMBEDDING_PER_M` | 0.02 | embeddings |
+
+Costs are computed from token counts and these prices and rounded to six
+decimal places.
+
+## Limits and caps
+
+| Setting | Default | Where |
+| --- | --- | --- |
+| `MIN_QUERY_CHARS` | 10 | query minimum (visible chars) |
+| `MAX_QUERY_CHARS` | 2000 | query maximum (`ClassificationRequest.query max_length=2000`) |
+| `idempotency_key` | max 128 | request schema |
+| `INGEST_MAX_FILE_MB` | 200 | upload size cap |
+| `INGEST_ALLOWED_EXTENSIONS` | `.duckdb,.csv,.pdf,.html,.htm,.docx,.json,.txt` | upload allow-list |
+| `LLM_MAX_OUTPUT_TOKENS` | 2000 | generation output cap (scope classifier ≤ 16) |
+| `LLM_TIMEOUT_SECONDS` | 60.0 | provider call timeout (scope classifier 2 s) |
+| `EMBEDDING_BATCH_SIZE` | 100 | embedding batch size |
+| `RETRIEVAL_TOP_K` | 8 | final candidates |
+| `RRF_K` | 60 | reciprocal rank fusion constant |
+| `HNSW_EF_SEARCH` | 40 | per-query HNSW effort |
+| `ABSTENTION_THRESHOLD` | 0.70 | confidence threshold |
+| `IDEMPOTENCY_CACHE_SIZE` | 256 | in-process idempotency entries |
+| `CACHE_TTL_SECONDS` | 86400 | cache entry TTL |
+| `SEMANTIC_CACHE_THRESHOLD` | 0.92 | semantic cache cosine threshold |
+| `PROBE_TIMEOUT_SECONDS` | 2.0 | readiness probe timeout (0 < t ≤ 30) |
+
+## Local environment
+
+`uv pip list` (resolved in this workspace) reports the versions in the tables
+above. The development machine ran the suite on Python 3.14 with `uv run`.
+
+## Documentation tooling
+
+`tests/test_docs_links.py` is standard library plus pytest: it checks
+Markdown links and inline path tokens under `docs/` and `rules/`. No extra
+dependency.

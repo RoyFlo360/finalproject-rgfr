@@ -1,0 +1,692 @@
+{
+  "cases": [
+    {
+      "id": "ali-001",
+      "query": "leche en polvo descremada para importar a México",
+      "expected_codes": [
+        "04021001"
+      ],
+      "category": "alimentos"
+    },
+    {
+      "id": "ali-002",
+      "query": "queso fresco para venta al por menor",
+      "expected_codes": [
+        "04061001"
+      ],
+      "category": "alimentos"
+    },
+    {
+      "id": "ali-003",
+      "query": "mantequilla de vaca en bloque de un kilo",
+      "expected_codes": [
+        "04051002"
+      ],
+      "category": "alimentos"
+    },
+    {
+      "id": "ali-004",
+      "query": "café tostado en grano para cafetería",
+      "expected_codes": [
+        "09012199"
+      ],
+      "category": "alimentos"
+    },
+    {
+      "id": "ali-005",
+      "query": "azúcar de caña refinada para importación",
+      "expected_codes": [
+        "17011491"
+      ],
+      "category": "alimentos"
+    },
+    {
+      "id": "ali-006",
+      "query": "bombones de chocolate rellenos",
+      "expected_codes": [
+        "18063101"
+      ],
+      "category": "alimentos"
+    },
+    {
+      "id": "ali-007",
+      "query": "galletas dulces con edulcorante",
+      "expected_codes": [
+        "19053101"
+      ],
+      "category": "alimentos"
+    },
+    {
+      "id": "ali-008",
+      "query": "aceite de oliva virgen extra en botella",
+      "expected_codes": [
+        "15092001"
+      ],
+      "category": "alimentos"
+    },
+    {
+      "id": "ali-009",
+      "query": "manzanas frescas en caja para importar",
+      "expected_codes": [
+        "08081001"
+      ],
+      "category": "alimentos"
+    },
+    {
+      "id": "ali-010",
+      "query": "jugo de manzana sin fermentar en caja",
+      "expected_codes": [
+        "20097101"
+      ],
+      "category": "alimentos"
+    },
+    {
+      "id": "beb-001",
+      "query": "agua mineral y gaseada embotellada",
+      "expected_codes": [
+        "22011002"
+      ],
+      "category": "bebidas"
+    },
+    {
+      "id": "beb-002",
+      "query": "cerveza de malta en lata",
+      "expected_codes": [
+        "22030001"
+      ],
+      "category": "bebidas"
+    },
+    {
+      "id": "beb-003",
+      "query": "vino espumoso para celebrar",
+      "expected_codes": [
+        "22041002"
+      ],
+      "category": "bebidas"
+    },
+    {
+      "id": "beb-004",
+      "query": "tequila blanco para exportación",
+      "expected_codes": [
+        "22089003"
+      ],
+      "category": "bebidas"
+    },
+    {
+      "id": "beb-005",
+      "query": "ron añejo de caña de azúcar",
+      "expected_codes": [
+        "22084002"
+      ],
+      "category": "bebidas"
+    },
+    {
+      "id": "tex-001",
+      "query": "camisa de algodón para hombre",
+      "expected_codes": [
+        "62052091"
+      ],
+      "category": "textiles"
+    },
+    {
+      "id": "tex-002",
+      "query": "suéter de lana tejido a mano",
+      "expected_codes": [
+        "61101103"
+      ],
+      "category": "textiles"
+    },
+    {
+      "id": "tex-003",
+      "query": "sábanas de algodón para cama",
+      "expected_codes": [
+        "63022101"
+      ],
+      "category": "textiles"
+    },
+    {
+      "id": "tex-004",
+      "query": "toalla de algodón para baño",
+      "expected_codes": [
+        "63026006"
+      ],
+      "category": "textiles"
+    },
+    {
+      "id": "tex-005",
+      "query": "algodón sin cardar ni peinar",
+      "expected_codes": [
+        "52010003"
+      ],
+      "category": "textiles"
+    },
+    {
+      "id": "met-001",
+      "query": "varillas corrugadas de acero para hormigón",
+      "expected_codes": [
+        "72142001"
+      ],
+      "category": "metales"
+    },
+    {
+      "id": "met-002",
+      "query": "alambre de acero inoxidable en rollo",
+      "expected_codes": [
+        "72230002"
+      ],
+      "category": "metales"
+    },
+    {
+      "id": "met-003",
+      "query": "tubo de acero galvanizado por inmersión",
+      "expected_codes": [
+        "73063002"
+      ],
+      "category": "metales"
+    },
+    {
+      "id": "met-004",
+      "query": "tornillos de acero de 4 mm para muebles",
+      "expected_codes": [
+        "73181504"
+      ],
+      "category": "metales"
+    },
+    {
+      "id": "met-005",
+      "query": "manufacturas de alambre de hierro o acero",
+      "expected_codes": [
+        "73262006"
+      ],
+      "category": "metales"
+    },
+    {
+      "id": "met-006",
+      "query": "manufacturas de hierro o acero no comprendidas",
+      "expected_codes": [
+        "73269099"
+      ],
+      "category": "metales"
+    },
+    {
+      "id": "maq-001",
+      "query": "bomba manual de agua",
+      "expected_codes": [
+        "84132001"
+      ],
+      "category": "maquinaria"
+    },
+    {
+      "id": "maq-002",
+      "query": "compresor de aire de taller",
+      "expected_codes": [
+        "84144001"
+      ],
+      "category": "maquinaria"
+    },
+    {
+      "id": "maq-003",
+      "query": "ventilador de uso doméstico",
+      "expected_codes": [
+        "84145101"
+      ],
+      "category": "maquinaria"
+    },
+    {
+      "id": "maq-004",
+      "query": "taladro eléctrico manual",
+      "expected_codes": [
+        "84672102"
+      ],
+      "category": "maquinaria"
+    },
+    {
+      "id": "maq-005",
+      "query": "máquina automática para fabricar galletas",
+      "expected_codes": [
+        "84381003"
+      ],
+      "category": "maquinaria"
+    },
+    {
+      "id": "maq-006",
+      "query": "horno de microondas",
+      "expected_codes": [
+        "85165001"
+      ],
+      "category": "maquinaria"
+    },
+    {
+      "id": "qui-001",
+      "query": "urea fertilizante en disolución",
+      "expected_codes": [
+        "31021001"
+      ],
+      "category": "quimicos"
+    },
+    {
+      "id": "qui-002",
+      "query": "sulfato de amonio como fertilizante",
+      "expected_codes": [
+        "31022101"
+      ],
+      "category": "quimicos"
+    },
+    {
+      "id": "qui-003",
+      "query": "ácidos alquilbenceno sulfónicos para detergente",
+      "expected_codes": [
+        "34023101"
+      ],
+      "category": "quimicos"
+    },
+    {
+      "id": "qui-004",
+      "query": "pintura a base de polímeros acrílicos",
+      "expected_codes": [
+        "32082003"
+      ],
+      "category": "quimicos"
+    },
+    {
+      "id": "qui-005",
+      "query": "jabón de tocador en barra",
+      "expected_codes": [
+        "34011101"
+      ],
+      "category": "quimicos"
+    },
+    {
+      "id": "pla-001",
+      "query": "bolsa de polietileno para empaque",
+      "expected_codes": [
+        "39232101"
+      ],
+      "category": "plasticos"
+    },
+    {
+      "id": "pla-002",
+      "query": "botellas de plástico para bebidas",
+      "expected_codes": [
+        "39233002"
+      ],
+      "category": "plasticos"
+    },
+    {
+      "id": "pla-003",
+      "query": "tapones y tapas de plástico",
+      "expected_codes": [
+        "39235001"
+      ],
+      "category": "plasticos"
+    },
+    {
+      "id": "pla-004",
+      "query": "película de poliéster biorientado",
+      "expected_codes": [
+        "39206202"
+      ],
+      "category": "plasticos"
+    },
+    {
+      "id": "pla-005",
+      "query": "tubería de plástico para riego",
+      "expected_codes": [
+        "39173301"
+      ],
+      "category": "plasticos"
+    },
+    {
+      "id": "mad-001",
+      "query": "tableros de partículas de madera",
+      "expected_codes": [
+        "44101104"
+      ],
+      "category": "madera"
+    },
+    {
+      "id": "mad-002",
+      "query": "tableros OSB de madera",
+      "expected_codes": [
+        "44101202"
+      ],
+      "category": "madera"
+    },
+    {
+      "id": "mad-003",
+      "query": "cajas de madera para embalaje",
+      "expected_codes": [
+        "44151001"
+      ],
+      "category": "madera"
+    },
+    {
+      "id": "mad-004",
+      "query": "palets de madera para carga",
+      "expected_codes": [
+        "44152002"
+      ],
+      "category": "madera"
+    },
+    {
+      "id": "mad-005",
+      "query": "pellets de madera para combustible",
+      "expected_codes": [
+        "44013101"
+      ],
+      "category": "madera"
+    },
+    {
+      "id": "pap-001",
+      "query": "cajas de cartón corrugado para embalaje",
+      "expected_codes": [
+        "48191001"
+      ],
+      "category": "papel"
+    },
+    {
+      "id": "pap-002",
+      "query": "papel higiénico en rollos",
+      "expected_codes": [
+        "48181001"
+      ],
+      "category": "papel"
+    },
+    {
+      "id": "pap-003",
+      "query": "cuadernos de papel para escuela",
+      "expected_codes": [
+        "48202001"
+      ],
+      "category": "papel"
+    },
+    {
+      "id": "pap-004",
+      "query": "libros técnicos impresos",
+      "expected_codes": [
+        "49019904"
+      ],
+      "category": "papel"
+    },
+    {
+      "id": "pap-005",
+      "query": "papel prensa en bobinas",
+      "expected_codes": [
+        "48010001"
+      ],
+      "category": "papel"
+    },
+    {
+      "id": "veh-001",
+      "query": "bicicleta sin motor para adulto",
+      "expected_codes": [
+        "87120005"
+      ],
+      "category": "vehiculos"
+    },
+    {
+      "id": "veh-002",
+      "query": "remolque para transporte de carga",
+      "expected_codes": [
+        "87164091"
+      ],
+      "category": "vehiculos"
+    },
+    {
+      "id": "veh-003",
+      "query": "motocicleta de 125 cc",
+      "expected_codes": [
+        "87112005"
+      ],
+      "category": "vehiculos"
+    },
+    {
+      "id": "veh-004",
+      "query": "automóvil nuevo de 1400 cc",
+      "expected_codes": [
+        "87032299"
+      ],
+      "category": "vehiculos"
+    },
+    {
+      "id": "veh-005",
+      "query": "neumático para bicicleta",
+      "expected_codes": [
+        "40115001"
+      ],
+      "category": "vehiculos"
+    },
+    {
+      "id": "veh-006",
+      "query": "neumático para automóvil de turismo",
+      "expected_codes": [
+        "40111010"
+      ],
+      "category": "vehiculos"
+    },
+    {
+      "id": "cal-001",
+      "query": "tenis deportivos de caucho y plástico",
+      "expected_codes": [
+        "64029920"
+      ],
+      "category": "calzado"
+    },
+    {
+      "id": "cal-002",
+      "query": "sandalias de plástico para dama",
+      "expected_codes": [
+        "64029919"
+      ],
+      "category": "calzado"
+    },
+    {
+      "id": "cal-003",
+      "query": "sandalias de cuero natural",
+      "expected_codes": [
+        "64039914"
+      ],
+      "category": "calzado"
+    },
+    {
+      "id": "cal-004",
+      "query": "calzado con puntera metálica de protección",
+      "expected_codes": [
+        "64011001"
+      ],
+      "category": "calzado"
+    },
+    {
+      "id": "cal-005",
+      "query": "calzado de esquí para nieve",
+      "expected_codes": [
+        "64021201"
+      ],
+      "category": "calzado"
+    },
+    {
+      "id": "ele-001",
+      "query": "teléfono inteligente desbloqueado",
+      "expected_codes": [
+        "85171301"
+      ],
+      "category": "electronicos"
+    },
+    {
+      "id": "ele-002",
+      "query": "computadora portátil para oficina",
+      "expected_codes": [
+        "84713001"
+      ],
+      "category": "electronicos"
+    },
+    {
+      "id": "ele-003",
+      "query": "monitor para computadora de escritorio",
+      "expected_codes": [
+        "85285202"
+      ],
+      "category": "electronicos"
+    },
+    {
+      "id": "ele-004",
+      "query": "altavoz montado en su caja",
+      "expected_codes": [
+        "85182102"
+      ],
+      "category": "electronicos"
+    },
+    {
+      "id": "ele-005",
+      "query": "videoconsola y máquina de videojuego",
+      "expected_codes": [
+        "95045004"
+      ],
+      "category": "electronicos"
+    },
+    {
+      "id": "ele-006",
+      "query": "unidad de memoria para computadora",
+      "expected_codes": [
+        "84717001"
+      ],
+      "category": "electronicos"
+    },
+    {
+      "id": "far-001",
+      "query": "medicamento que contenga insulina",
+      "expected_codes": [
+        "30043102"
+      ],
+      "category": "farmacos"
+    },
+    {
+      "id": "far-002",
+      "query": "vacuna contra el virus SARS-CoV-2",
+      "expected_codes": [
+        "30024106"
+      ],
+      "category": "farmacos"
+    },
+    {
+      "id": "far-003",
+      "query": "medicamento con dos antibióticos",
+      "expected_codes": [
+        "30032001"
+      ],
+      "category": "farmacos"
+    },
+    {
+      "id": "far-004",
+      "query": "medicamento en tabletas de desintegración retardada",
+      "expected_codes": [
+        "30045001"
+      ],
+      "category": "farmacos"
+    },
+    {
+      "id": "far-005",
+      "query": "algodón absorbente con sustancias medicinales",
+      "expected_codes": [
+        "30059001"
+      ],
+      "category": "farmacos"
+    },
+    {
+      "id": "far-006",
+      "query": "medicamentos homeopáticos",
+      "expected_codes": [
+        "30039012"
+      ],
+      "category": "farmacos"
+    },
+    {
+      "id": "jug-001",
+      "query": "muñeca que representa un ser humano",
+      "expected_codes": [
+        "95030004"
+      ],
+      "category": "juguetes"
+    },
+    {
+      "id": "jug-002",
+      "query": "juguetes de peluche que representan animales",
+      "expected_codes": [
+        "95030012"
+      ],
+      "category": "juguetes"
+    },
+    {
+      "id": "jug-003",
+      "query": "juegos de construcción para niños",
+      "expected_codes": [
+        "95030011"
+      ],
+      "category": "juguetes"
+    },
+    {
+      "id": "jug-004",
+      "query": "rompecabezas de papel o cartón",
+      "expected_codes": [
+        "95030016"
+      ],
+      "category": "juguetes"
+    },
+    {
+      "id": "jug-005",
+      "query": "pelotas de tenis",
+      "expected_codes": [
+        "95066101"
+      ],
+      "category": "juguetes"
+    },
+    {
+      "id": "otr-001",
+      "query": "muebles de madera para dormitorio",
+      "expected_codes": [
+        "94035001"
+      ],
+      "category": "otros"
+    },
+    {
+      "id": "otr-002",
+      "query": "asiento para vehículo automóvil",
+      "expected_codes": [
+        "94012001"
+      ],
+      "category": "otros"
+    },
+    {
+      "id": "otr-003",
+      "query": "muebles de metal para oficina",
+      "expected_codes": [
+        "94031003"
+      ],
+      "category": "otros"
+    },
+    {
+      "id": "otr-004",
+      "query": "bastón para caminar",
+      "expected_codes": [
+        "66020001"
+      ],
+      "category": "otros"
+    },
+    {
+      "id": "otr-005",
+      "query": "pañales desechables para bebé",
+      "expected_codes": [
+        "96190003"
+      ],
+      "category": "otros"
+    },
+    {
+      "id": "otr-006",
+      "query": "jeringa desechable sin esterilizar",
+      "expected_codes": [
+        "90183203"
+      ],
+      "category": "otros"
+    }
+  ]
+}

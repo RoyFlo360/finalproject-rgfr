@@ -1,17 +1,28 @@
-# Operations
+﻿# Operations
 
-Local development, container stack and migrations.
+Local development, container stack, migrations, ingestion and configuration.
+M1 is implemented: the app factory, health probes, compose stack, Alembic
+baseline and the hermetic suite. The ingestion, retrieval and classification
+endpoints are PLANNED — not yet implemented (M2–M12).
 
-## Local
+## Local run
 
 ```bash
 uv sync
-cp .env.example .env   # optional
 uv run uvicorn customs_rag.api.main:create_app --factory --port 8000
 ```
 
-Defaults: SQLite at `var/customs_rag.db` (created on first use), Redis at
-`redis://localhost:6379` (readiness fails without it, liveness still passes).
+Defaults need no external service: `DATABASE_URL=sqlite:///var/customs_rag.db`
+(created on first use) and `REDIS_URL=redis://localhost:6379` (readiness fails
+without Redis; liveness still passes). Copy `.env.example` to `.env` to
+override.
+
+Check the process:
+
+```bash
+curl http://localhost:8000/v1/health
+curl http://localhost:8000/v1/health/ready
+```
 
 ## Tests
 
@@ -21,40 +32,171 @@ uv run pytest -q
 uv run pytest -q -m smoke
 ```
 
-Hermetic: no network, no real database, no provider key. `postgres` marker
-tests are opt-in with a real `TEST_DATABASE_URL`.
+Hermetic by default: no network, no real database, no provider key. Opt-in
+markers are skipped unless their prerequisite is set:
+
+| Marker | Prerequisite |
+| --- | --- |
+| `postgres` | `TEST_DATABASE_URL` pointing at Postgres + pgvector |
+| `real_data` | the arancel-mx snapshot on disk (`SNAPSHOT_PATH` or default) |
+| `live_llm` | `RAG_LIVE_LLM=1` and a real provider key |
+| `ui` | `PLAYWRIGHT_UI=1` and a running server |
+
+The baseline hermetic suite count at the start of M2 is 65 tests. See
+`rules/qa.md`.
+
+## Local Postgres + pgvector
+
+To run `@postgres` tests or work against the real schema locally:
+
+```bash
+docker run -d --name customs-pg -p 5432:5432 \
+  -e POSTGRES_USER=customs -e POSTGRES_PASSWORD=customs -e POSTGRES_DB=customs \
+  pgvector/pgvector:pg16
+$env:DATABASE_URL = "postgresql+psycopg://customs:customs@localhost:5432/customs"
+$env:TEST_DATABASE_URL = $env:DATABASE_URL
+uv run alembic upgrade head
+```
+
+(`$env:` is PowerShell; in bash use `export`.) `TEST_DATABASE_URL` is only read
+by the test fixtures; the application never uses it.
 
 ## Container stack
 
 `docker compose up --build` starts four services:
 
-| Service | Image | Published port |
-| --- | --- | --- |
-| `postgres` | `pgvector/pgvector:pg16` | none |
-| `redis` | `redis/redis-stack:7.4.0-v0` | none |
-| `api` | `customs-rag:local` (built here) | `127.0.0.1:8000` |
-| `web` | `customs-rag:local` (same tag) | `${WEB_PORT:-8501}` |
+| Service | Image | Published port | Healthcheck | Notes |
+| --- | --- | --- | --- | --- |
+| `postgres` | `pgvector/pgvector:pg16` | none | `pg_isready` | volume `postgres_data` |
+| `redis` | `redis/redis-stack:7.4.0-v0` | none | `redis-cli ping` | RediSearch |
+| `api` | `customs-rag:local` (built here) | `127.0.0.1:8000` | `GET /v1/health` | entrypoint runs migrations |
+| `web` | `customs-rag:local` (same tag) | `${WEB_PORT:-8501}` | `GET /` | static UI server; `RUN_MIGRATIONS=false` |
 
-Validate without starting: `docker compose config --quiet`.
+Validate without starting: `docker compose config --quiet`. The `api` service
+overrides `DATABASE_URL` (`postgresql+psycopg://customs:customs@postgres:5432/customs`)
+and `REDIS_URL` (`redis://redis:6379`); both publish no host port.
+`docker compose logs -f api` follows the API. `docker compose down` stops the
+stack; add `-v` to remove the Postgres volume.
 
 ## Migrations
 
-`alembic upgrade head` runs in the container entrypoint unless
-`RUN_MIGRATIONS=false` (the `web` service sets it). Locally:
-`uv run alembic upgrade head`. The M1 baseline (`0001_baseline`) is empty;
-domain tables arrive with their milestones.
+- `alembic upgrade head` runs in the container entrypoint unless
+  `RUN_MIGRATIONS=false` (the `web` service sets it). Locally:
+  `uv run alembic upgrade head`. Alembic reads `DATABASE_URL` from `Settings`.
+- `0001_baseline` (implemented) is empty.
+- `0002_corpus` (PLANNED) creates `dataset_snapshots`, `documents`, `chunks`,
+  `corpus_lexicon`, `ingest_runs`, extension `vector`, the HNSW index and the
+  GIN indexes (Postgres only).
+- `0003_conversations` (PLANNED) creates `conversations`,
+  `conversation_messages`, `review_decisions`, `trace_events`, `request_log`.
+- Both revisions must upgrade and downgrade cleanly; migration tests run on a
+  temporary SQLite database, with Postgres-only DDL guarded so SQLite stays
+  green.
 
-## Health
+## Ingestion
 
-- `GET /v1/health` — liveness, no dependency touched.
-- `GET /v1/health/ready` — `SELECT 1` + Redis `PING` with
-  `PROBE_TIMEOUT_SECONDS` (2 s); 503 when one fails; never an LLM call.
+PLANNED — not yet implemented (spec 002).
+
+- `POST /v1/ingest` with multipart `files` and form `mode=replace|append`
+  (default `append`). The pipeline runs synchronously and returns the final
+  `IngestReport` with HTTP 201 (`run_id`, `status`, `mode`, counts, stages).
+- `GET /v1/ingest/{id}` returns the run report; `GET /v1/ingest?limit=20`
+  returns recent runs; `GET /v1/snapshot` returns the active snapshot summary
+  (404 when none).
+- From the UI: the Admin Panel upload dropzone and «Iniciar ingesta» button,
+  with the eight numbered stages and the run history.
+- First start with `AUTO_INGEST_ON_START=true`: a background task runs the
+  DuckDB snapshot in `SNAPSHOT_PATH` when no active snapshot exists. Failures
+  are logged, never fatal. Default is `false`.
+- A `.duckdb` upload in `replace` mode re-embeds the whole snapshot; re-running
+  the same SHA-256 returns `status="unchanged"`.
 
 ## Settings
 
-See `.env.example` and the settings table in `README.md`.
+Loaded by `Settings` (`src/customs_rag/shared/config.py`) from the environment
+and the repo-root `.env`. The full reference follows; `.env.example` carries
+the M1 subset plus the compose keys `WEB_PORT` and `RUN_MIGRATIONS`.
 
-## Status
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `APP_ENV` | `development` | `development` / `staging` / `production` |
+| `LOG_LEVEL` | `INFO` | log level |
+| `APP_VERSION` | `0.1.0` | echoed by `/v1/health` and OpenAPI |
+| `DATABASE_URL` | `sqlite:///var/customs_rag.db` | Postgres in compose |
+| `REDIS_URL` | `redis://localhost:6379` | Redis stack in compose |
+| `PROBE_TIMEOUT_SECONDS` | `2.0` | readiness probe timeout (0 < t ≤ 30) |
+| `CORS_ALLOWED_ORIGINS` | `http://localhost:8501` | comma-separated origin allow-list; `*` rejected |
+| `OPENAI_API_KEY` | empty | embeddings (and fallback LLM) provider key |
+| `DEEPSEEK_API_KEY` | empty | primary LLM provider key |
+| `SNAPSHOT_PATH` | `../arancel-mx/data` | directory holding the DuckDB snapshot (`arancel_mx.duckdb`, `manifest.json`, `official-sources.tar.gz`) |
+| `EMBEDDING_MODEL` | `text-embedding-3-small` | embedding model |
+| `EMBEDDING_BATCH_SIZE` | `100` | embedding batch (1..2048) |
+| `EMBEDDING_DIMENSIONS` | `1536` | vector dimension |
+| `INGEST_MAX_FILE_MB` | `200` | upload size cap |
+| `INGEST_ALLOWED_EXTENSIONS` | `.duckdb,.csv,.pdf,.html,.htm,.docx,.json,.txt` | upload allow-list |
+| `AUTO_INGEST_ON_START` | `false` | run snapshot ingestion on startup when no active snapshot |
+| `RETRIEVAL_TOP_K` | `8` | final candidates |
+| `RRF_K` | `60` | RRF constant |
+| `RERANK_ENABLED` | `false` | enable cross-encoder rerank |
+| `RERANK_MODEL` | `cross-encoder/mmarco-mMiniLMv2-L12-H384-v1` | reranker model |
+| `HNSW_EF_SEARCH` | `40` | per-query HNSW effort |
+| `LLM_FAKE` | `false` | select the deterministic fake LLM (and fake embedder) for e2e without provider calls |
+| `LLM_PRIMARY_MODEL` | `deepseek/deepseek-flash` | primary model |
+| `LLM_FALLBACK_MODEL` | `gpt-6-luna` | fallback model |
+| `LLM_TIMEOUT_SECONDS` | `60.0` | provider timeout |
+| `LLM_MAX_OUTPUT_TOKENS` | `2000` | output cap |
+| `ABSTENTION_THRESHOLD` | `0.70` | confidence threshold (0..1) |
+| `SCOPE_GATE_ENABLED` | `true` | domain-scope gate on/off (off = development only) |
+| `SCOPE_GATE_CLASSIFIER_ENABLED` | `true` | allow the tiny scope classifier for ambiguous rows |
+| `MIN_QUERY_CHARS` | `10` | minimum visible characters |
+| `MAX_QUERY_CHARS` | `2000` | maximum characters |
+| `IDEMPOTENCY_CACHE_SIZE` | `256` | in-process idempotency entries |
+| `PROMPT_VERSION` | `classify-v1` | prompt version echoed on responses |
+| `CACHE_ENABLED` | `true` | enable Redis cache |
+| `SEMANTIC_CACHE_THRESHOLD` | `0.92` | semantic cache cosine threshold |
+| `CACHE_TTL_SECONDS` | `86400` | cache entry TTL |
+| `PRICE_DEEPSEEK_FLASH_IN` | `0.15` | USD per 1M input tokens |
+| `PRICE_DEEPSEEK_FLASH_OUT` | `0.60` | USD per 1M output tokens |
+| `PRICE_GPT_6_LUNA_IN` | `0.10` | USD per 1M input tokens |
+| `PRICE_GPT_6_LUNA_OUT` | `0.50` | USD per 1M output tokens |
+| `PRICE_GPT_6_LUNA_CACHED_IN` | `0.01` | USD per 1M cached input tokens |
+| `PRICE_EMBEDDING_PER_M` | `0.02` | USD per 1M embedding tokens |
 
-PLANNED — not yet implemented: ingestion, retrieval, classification endpoints,
-Logfire, trace persistence, production UI (M2–M12).
+Environment variables used by tooling and tests, not by `Settings`:
+
+| Variable | Meaning |
+| --- | --- |
+| `TEST_DATABASE_URL` | Postgres + pgvector URL that enables `@postgres` tests |
+| `RAG_LIVE_LLM` | set to `1` to enable `@live_llm` tests (real provider) |
+| `PLAYWRIGHT_UI` | set to `1` to enable `@ui` tests against a running server |
+| `WEB_PORT` | published `web` port in compose (default `8501`) |
+| `RUN_MIGRATIONS` | entrypoint runs `alembic upgrade head` unless `false` |
+
+## Health
+
+- `GET /v1/health` — liveness, no dependency touched, returns `status`,
+  `version`, `environment`.
+- `GET /v1/health/ready` — `SELECT 1` and Redis `PING` within
+  `PROBE_TIMEOUT_SECONDS`; 503 when either fails; never an LLM call.
+
+Probes are per-service in `docker-compose.yml`; there is no `HEALTHCHECK` in the
+`Dockerfile`.
+
+## Endpoint reference
+
+Implemented: `GET /v1/health`, `GET /v1/health/ready`.
+
+PLANNED — not yet implemented: `POST /v1/classify`, `POST /v1/ingest`,
+`GET /v1/ingest/{id}`, `GET /v1/ingest`, `GET /v1/snapshot`,
+`GET /v1/chunks/{id}`, `GET /v1/trace/{trace_id}`,
+`POST /v1/reviews/{request_id}`, `POST /v1/conversations`,
+`GET /v1/conversations`, `GET /v1/conversations/{id}`,
+`POST /v1/conversations/{id}/messages`. Contract detail is in `rules/api.md`.
+
+## Web UI
+
+The `web` service serves `ui/index.html` today: a placeholder page stating the
+real UI arrives in M10. The production UI (vanilla ES modules, two tabs,
+Customs Helper and Admin Panel) is PLANNED — not yet implemented; the API base
+defaults to `http://localhost:8000` and is overridden with `?api=` or
+`window.CUSTOMS_API_BASE`.

@@ -1,4 +1,4 @@
-# Decisions
+﻿# Decisions
 
 Index of specs and the decisions they record. Each row links the spec and states
 its status. A superseded spec stays in the list.
@@ -6,104 +6,109 @@ its status. A superseded spec stays in the list.
 | Spec | Title | Status |
 | --- | --- | --- |
 | [001](../specs/001-repo-skeleton.md) | Repository skeleton, config, health, container stack, CI (M1) | Implemented |
+| [002](../specs/002-corpus-ingestion.md) | Corpus ingestion: extract â†’ clean â†’ normalize â†’ validate â†’ reconcile â†’ chunk â†’ embed â†’ index (M2â€“M5) | Accepted |
+| [003](../specs/003-retrieval.md) | Retrieval: hybrid vector + lexical, RRF, rerank, rate filter (M6) | Accepted |
+| [004](../specs/004-classification-api.md) | Classification: scope gate, query processing, grounded generation, confidence, citations, guardrails, API (M7â€“M8) | Accepted |
+| [005](../specs/005-chat-reviews-observability.md) | Chat persistence, reviews, trace, ingestion/review endpoints (M10â€“M11) | Accepted |
+| [006](../specs/006-ui-evals.md) | JS web UI (M10) and golden-set evals (M9) | Accepted |
 
 ## Decision log (non-spec)
 
 Small choices recorded before their spec exists. Each is folded into a spec when
 the owning subsystem is specified.
 
-- **2026-12-23** — Embedding model: OpenAI `text-embedding-3-small` (1536 dims,
+- **2026-12-23** â€” Embedding model: OpenAI `text-embedding-3-small` (1536 dims,
   supports Spanish; user-confirmed).
-- **2026-12-23** — Observability stack matches the legacy RAG project:
+- **2026-12-23** â€” Observability stack matches the legacy RAG project:
   structlog + Pydantic Logfire. No dedicated error-tracking vendor: errors are
   structured `error` events + Logfire exception spans + `trace_events` rows.
-- **2026-12-23** — Classification stance: the RAG is decision support for human
+- **2026-12-23** â€” Classification stance: the RAG is decision support for human
   review; the LLM is not the decider or approver (user-approved).
-- **2026-12-23** — Chunking: all hierarchy levels (`hs2`..`nico10`).
-- **2026-12-23** — `arancel-mx` code is copied into this repo and modified as
+- **2026-12-23** â€” Chunking: all hierarchy levels (`hs2`..`nico10`).
+- **2026-12-23** â€” `arancel-mx` code is copied into this repo and modified as
   needed, not added as a dependency.
-- **2026-12-23** — Trace persistence: both Postgres `trace_events` and Logfire.
-- **2026-12-23** — Testing: TDD + BDD with Gherkin, white/gray/black box,
+- **2026-12-23** â€” Trace persistence: both Postgres `trace_events` and Logfire.
+- **2026-12-23** â€” Testing: TDD + BDD with Gherkin, white/gray/black box,
   mocked LLM by default, live LLM behind a flag.
-- **2026-12-23** — Architecture: modular monolith at the system level; hexagonal
+- **2026-12-23** â€” Architecture: modular monolith at the system level; hexagonal
   (ports & adapters) applied selectively inside the AI-facing modules (`corpus`,
   `retrieval`, `classification`). Modules: `corpus`, `retrieval`,
   `classification`, `observability`, `shared`, `api`, `ui`, `evals`. One-way
   dependencies; module internals are private; ports are core-owned Protocols
-  with real adapters and test fakes. See `plan.md` §4.0.
-- **2026-12-23** — Rates placement in chunks: **metadata only** (option B).
+  with real adapters and test fakes. See `plan.md` Â§4.0.
+- **2026-12-23** â€” Rates placement in chunks: **metadata only** (option B).
   Embedded text = path + description + unit; rates resolved from the record at
   answer time with validity dates; rate questions use a structured JSONB filter.
-- **2026-12-23** — Corpus includes national notes (266), NOM requirements
+- **2026-12-23** â€” Corpus includes national notes (266), NOM requirements
   (3,305) and GIR / complementary rules extracted from
-  `official-sources/ligie-consolidated.pdf` (verified pages 848–850).
-- **2026-12-23** — Redis caching enabled (exact + semantic) with provider
+  `official-sources/ligie-consolidated.pdf` (verified pages 848â€“850).
+- **2026-12-23** â€” Redis caching enabled (exact + semantic) with provider
   prompt caching as fallback layer; Redis off the critical path.
-- **2026-12-23** — Reviewer decisions persisted in `review_decisions` and feed
+- **2026-12-23** â€” Reviewer decisions persisted in `review_decisions` and feed
   the golden set.
-- **2026-12-23** — Query text redacted before Logfire export.
-- **2026-12-23** — Spanish UI, English code and docs.
-- **2026-12-23** — Ingestion in-process background task, auto-run on first
+- **2026-12-23** â€” Query text redacted before Logfire export.
+- **2026-12-23** â€” Spanish UI, English code and docs.
+- **2026-12-23** â€” Ingestion in-process background task, auto-run on first
   Docker start, re-triggerable from UI/API; no queue worker for v1.
-- **2026-12-23** — Planned answer contract in `plan.md` §4.11 (subject to the
+- **2026-12-23** â€” Planned answer contract in `plan.md` Â§4.11 (subject to the
   M1 spec).
-- **2026-12-23** — Structured extraction confirmed for v1: typed
+- **2026-12-23** â€” Structured extraction confirmed for v1: typed
   `ClassificationQuery` extracts product/material/use/presentation/regime etc.
   and `missing_facets[]` for vague inputs; nothing invented.
-- **2026-12-23** — Minimum query length: 15 visible characters (superseded
+- **2026-12-23** â€” Minimum query length: 15 visible characters (superseded
   2026-12-24 by **10 visible characters**; schema `min_length=10`; API returns
-  422 `query_too_short` with `min_chars: 10`; UI shows an inline error «La
-  consulta debe tener al menos 10 caracteres»).
-- **2026-12-23** — Prompts: dedicated top-level `prompts/` folder,
+  422 `query_too_short` with `min_chars: 10`; UI shows an inline error Â«La
+  consulta debe tener al menos 10 caracteresÂ»).
+- **2026-12-23** â€” Prompts: dedicated top-level `prompts/` folder,
   `prompts/<use_case>/<version>/<role>.j2`, one file per role, Jinja2 +
   `StrictUndefined`, versioned by directory, rendered by
-  `shared/prompt_loader.py`, `prompt_version` echoed in responses. A prompt edit
+  `src/customs_rag/shared/prompt_loader.py`, `prompt_version` echoed in responses. A prompt edit
   is a single `.j2` file change; no f-string prompts.
-- **2026-12-23** — Legacy cross-cutting practices adopted where applicable
-  (`plan.md` §4.13): factories, no import-time I/O, domain exceptions,
+- **2026-12-23** â€” Legacy cross-cutting practices adopted where applicable
+  (`plan.md` Â§4.13): factories, no import-time I/O, domain exceptions,
   liveness/readiness probes, usage ledger, idempotency, runtime toggles, cache,
   guardrails, never-logged list, input caps, contract/docs/container tests,
   evals CLI, smoke script, correlation ids.
-- **2026-12-23** — `instructor` stays optional: `LLMClient` uses native
+- **2026-12-23** â€” `instructor` stays optional: `LLMClient` uses native
   structured output (`response_format: json_schema`); LiteLLM handles routing
   and fallback. Add `instructor` only if validation retries become painful.
-- **2026-12-23** — No CORS for now (superseded 2026-12-24: **CORS enabled**
+- **2026-12-23** â€” No CORS for now (superseded 2026-12-24: **CORS enabled**
   with an explicit origin allow-list, no wildcard; browser JS UI calls the API
   directly; `web` service is the public port, API on loopback); moderation is
   an optional input-guardrail layer behind `MODERATION_ENABLED`, off by
   default.
-- **2026-12-23** — All §9 gap defaults **adopted**: `NOTICE` at M1; upload
+- **2026-12-23** â€” All Â§9 gap defaults **adopted**: `NOTICE` at M1; upload
   limits; generic chunker for uploaded docs; endpoint list + degradation matrix;
   ~50-case golden set; reranker default; idempotency `unchanged`; transactional
   snapshot swap; M1 repo hygiene files. No open design questions remain.
-- **2026-12-24** — **UI changed from Streamlit to a JS web client** in the
+- **2026-12-24** â€” **UI changed from Streamlit to a JS web client** in the
   browser. Final mockup: `mockups/05-estacion-v2.html` (with
   `mockups/v2/app.css`, `mockups/v2/app.js`); other mockups are frozen history.
   Tabs: **Customs Helper** (chat, costs column, chats sidebar of the last 7 days
   named by creation date/time `DD/MM/YYYY HH:MM` without seconds; newest consult
   expanded, older ones in a closed dropdown with a confidence chip left,
-  `Clasificación · <tema>: <consulta>` title, result description right, 34×34
+  `ClasificaciÃ³n Â· <tema>: <consulta>` title, result description right, 34Ã—34
   chevron; `+ Nuevo chat`) and **Admin Panel** (snapshot, upload, 8 numbered
   pipeline stages with arrows, run history, interface preferences). Answer card
-  is **Design C «Pestañas»** (`Resumen` / `Ruta (n)` / `Candidatos (n)`;
+  is **Design C Â«PestaÃ±asÂ»** (`Resumen` / `Ruta (n)` / `Candidatos (n)`;
   Citaciones always-visible dropdown below the tabs; candidates `Score: 91%`
   integer; contributions left-aligned; footer disclaimer full-width; no
-  «Revisión humana: pendiente»). Confidence bands: ≥ 75 % green, 50–74 % yellow,
-  < 50 % red + blinking ⚠. Dark/light toggle; «Costos de la sesión» toggle in
-  Admin Panel. See `plan.md` §4.7.
-- **2026-12-24** — **CORS enabled** with an explicit allow-list; API loopback
+  Â«RevisiÃ³n humana: pendienteÂ»). Confidence bands: â‰¥ 75 % green, 50â€“74 % yellow,
+  < 50 % red + blinking âš . Dark/light toggle; Â«Costos de la sesiÃ³nÂ» toggle in
+  Admin Panel. See `plan.md` Â§4.7.
+- **2026-12-24** â€” **CORS enabled** with an explicit allow-list; API loopback
   only; `web` serves the UI.
-- **2026-12-24** — **Domain-scope gate** (`plan.md` §4.14): only customs
+- **2026-12-24** â€” **Domain-scope gate** (`plan.md` Â§4.14): only customs
   product-classification requests; off-topic (recipe, restaurant pick,
-  chit-chat) → HTTP 422 `out_of_scope`, **zero provider calls**; deterministic
+  chit-chat) â†’ HTTP 422 `out_of_scope`, **zero provider calls**; deterministic
   screen first, tiny scope classifier only for ambiguous rows; refusals not
   added to chat history or cost panel.
-- **2026-12-24** — **Minimum query length 15 → 10 visible characters**
+- **2026-12-24** â€” **Minimum query length 15 â†’ 10 visible characters**
   (supersedes 2026-12-23).
-- **2026-12-24** — **Production UI stack = vanilla ES modules** (no build
+- **2026-12-24** â€” **Production UI stack = vanilla ES modules** (no build
   step). **Chat persistence = server-side Postgres** tables `conversations` +
   `conversation_messages` in the existing `postgres` service (no separate DB
   service); endpoints `POST /v1/conversations`, `GET /v1/conversations?days=7`,
   `GET /v1/conversations/{id}`, `POST /v1/conversations/{id}/messages`;
   `POST /v1/classify` stays stateless; refused requests are not persisted.
-  `plan.md` §4.15. §8 is closed; M10 can be specced.
+  `plan.md` Â§4.15. Â§8 is closed; M10 can be specced.

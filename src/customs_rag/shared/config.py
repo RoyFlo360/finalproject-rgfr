@@ -42,6 +42,49 @@ class Settings(BaseSettings):
     OPENAI_API_KEY: str | None = None
     DEEPSEEK_API_KEY: str | None = None
 
+    # --- corpus / ingestion -------------------------------------------------
+    SNAPSHOT_PATH: str = "../arancel-mx/data"
+    EMBEDDING_MODEL: str = "text-embedding-3-small"
+    EMBEDDING_BATCH_SIZE: int = Field(default=100, gt=0, le=2048)
+    EMBEDDING_DIMENSIONS: int = Field(default=1536, gt=0)
+    INGEST_MAX_FILE_MB: int = Field(default=200, gt=0)
+    INGEST_ALLOWED_EXTENSIONS: str = ".duckdb,.csv,.pdf,.html,.htm,.docx,.json,.txt"
+    AUTO_INGEST_ON_START: bool = False
+
+    # --- retrieval ----------------------------------------------------------
+    RETRIEVAL_TOP_K: int = Field(default=8, gt=0, le=100)
+    RRF_K: int = Field(default=60, gt=0)
+    RERANK_ENABLED: bool = False
+    RERANK_MODEL: str = "cross-encoder/mmarco-mMiniLMv2-L12-H384-v1"
+    HNSW_EF_SEARCH: int = Field(default=40, gt=0)
+
+    # --- classification -----------------------------------------------------
+    LLM_FAKE: bool = False
+    LLM_PRIMARY_MODEL: str = "deepseek/deepseek-flash"
+    LLM_FALLBACK_MODEL: str = "gpt-6-luna"
+    LLM_TIMEOUT_SECONDS: float = Field(default=60.0, gt=0)
+    LLM_MAX_OUTPUT_TOKENS: int = Field(default=2000, gt=0)
+    ABSTENTION_THRESHOLD: float = Field(default=0.70, ge=0, le=1)
+    SCOPE_GATE_ENABLED: bool = True
+    SCOPE_GATE_CLASSIFIER_ENABLED: bool = True
+    MIN_QUERY_CHARS: int = 10
+    MAX_QUERY_CHARS: int = 2000
+    IDEMPOTENCY_CACHE_SIZE: int = Field(default=256, gt=0)
+    PROMPT_VERSION: str = "classify-v1"
+
+    # --- cache --------------------------------------------------------------
+    CACHE_ENABLED: bool = True
+    SEMANTIC_CACHE_THRESHOLD: float = Field(default=0.92, ge=0, le=1)
+    CACHE_TTL_SECONDS: int = Field(default=86400, gt=0)
+
+    # --- prices (USD per 1M tokens) ----------------------------------------
+    PRICE_DEEPSEEK_FLASH_IN: float = 0.15
+    PRICE_DEEPSEEK_FLASH_OUT: float = 0.60
+    PRICE_GPT_6_LUNA_IN: float = 0.10
+    PRICE_GPT_6_LUNA_OUT: float = 0.50
+    PRICE_GPT_6_LUNA_CACHED_IN: float = 0.01
+    PRICE_EMBEDDING_PER_M: float = 0.02
+
     @field_validator("CORS_ALLOWED_ORIGINS")
     @classmethod
     def _reject_wildcard(cls, value: str) -> str:
@@ -54,6 +97,15 @@ class Settings(BaseSettings):
     def cors_origins(self) -> list[str]:
         """The allow-list as a list of origins."""
         return [origin.strip() for origin in self.CORS_ALLOWED_ORIGINS.split(",") if origin.strip()]
+
+    @property
+    def allowed_extensions(self) -> set[str]:
+        """Lower-cased allowed upload extensions."""
+        return {
+            ext.strip().lower()
+            for ext in self.INGEST_ALLOWED_EXTENSIONS.split(",")
+            if ext.strip()
+        }
 
 
 @lru_cache

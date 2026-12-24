@@ -1,0 +1,9 @@
+Consulta: {{ query }}
+Reformulación: {{ search_query }}
+
+Evidencia recuperada (usa estos chunk_id exactos):
+{% for c in chunks %}
+[{{ c.chunk_id }}] ({{ c.kind }}, {{ c.level or "n/a" }}, {{ c.code or "n/a" }}) {{ c.text }}
+{% endfor %}
+
+Devuelve summary, steps, chosen_chunk_id y missing_evidence.

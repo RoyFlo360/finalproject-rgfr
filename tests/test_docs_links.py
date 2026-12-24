@@ -23,26 +23,7 @@ SPECS_DIR = REPO_ROOT / "specs"
 #: Paths written in docs/rules as PLANNED and deliberately not present yet.
 #: Remove an entry in the same change that adds the file.
 PLANNED_PATHS = {
-    "docs/chunking.md",
-    "docs/data-flows.md",
-    "docs/data-model.md",
-    "docs/glossary.md",
-    "docs/observability.md",
-    "docs/pipeline.md",
-    "docs/retrieval.md",
-    "docs/technologies.md",
-    "docs/migration.md",
-    "rules/api.md",
-    "rules/chunking.md",
-    "rules/pipeline.md",
-    "rules/retrieval.md",
-    "rules/security.md",
-    "rules/qa.md",
-    "rules/closeout.md",
-    "scripts/check_contract.py",
-    "shared/prompt_loader.py",
     "official-sources/ligie-consolidated.pdf",
-    "rules/data.md",
 }
 
 MARKDOWN_LINK_RE = re.compile(r"(?<!!)\[[^\]\n]*\]\(([^)\n]+)\)")

@@ -1,19 +1,29 @@
-"""Application factory: middleware, CORS and routers.
-
-``create_app()`` is the only entry point; nothing reads settings or touches a
-dependency at import time.
-"""
+"""Application factory: middleware, CORS, routers and error handlers."""
 
 from __future__ import annotations
 
+import asyncio
 import secrets
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from pathlib import Path
 
 import structlog
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.middleware.base import BaseHTTPMiddleware
 
-from customs_rag.api.routers.health import router as health_router
+from customs_rag.api.errors import register_error_handlers
+from customs_rag.api.routers import (
+    chunks,
+    classify,
+    conversations,
+    health,
+    ingest,
+    reviews,
+    snapshot,
+    trace,
+)
 from customs_rag.observability.logging import configure_logging
 from customs_rag.shared.config import Settings, get_settings
 
@@ -36,6 +46,24 @@ class CorrelationMiddleware(BaseHTTPMiddleware):
         return response
 
 
+async def _auto_ingest(settings: Settings) -> None:
+    """Ingest the snapshot on first start when none is active; failures are logged only."""
+    from customs_rag.shared.dependencies import get_corpus_reader, get_ingestion_service
+
+    try:
+        source = Path(settings.SNAPSHOT_PATH) / "arancel_mx.duckdb"
+        if not source.is_file():
+            return
+        reader = get_corpus_reader()
+        active = await asyncio.to_thread(reader.active_snapshot_id)
+        if active is not None:
+            return
+        service = get_ingestion_service()
+        await asyncio.to_thread(service.run_snapshot, source, mode="replace")
+    except Exception as exc:  # noqa: BLE001 - startup ingest must never crash the app
+        log.warning("auto_ingest_failed", error_type=type(exc).__name__)
+
+
 def create_app(settings: Settings | None = None) -> FastAPI:
     """Build the FastAPI application.
 
@@ -44,6 +72,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
     configure_logging(settings)
 
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        task: asyncio.Task[None] | None = None
+        if settings.AUTO_INGEST_ON_START:
+            task = asyncio.create_task(_auto_ingest(settings))
+        try:
+            yield
+        finally:
+            if task is not None and not task.done():
+                task.cancel()
+
     app = FastAPI(
         title="customs-rag",
         version=settings.APP_VERSION,
@@ -51,7 +90,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "Mexican customs classification RAG. Decision support for human review; "
             "never a legal determination."
         ),
+        lifespan=lifespan,
     )
+    app.state.settings = settings
 
     app.add_middleware(
         CORSMiddleware,
@@ -62,5 +103,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.add_middleware(CorrelationMiddleware)
 
-    app.include_router(health_router)
+    register_error_handlers(app)
+    app.include_router(health.router)
+    app.include_router(classify.router)
+    app.include_router(conversations.router)
+    app.include_router(ingest.router)
+    app.include_router(reviews.router)
+    app.include_router(trace.router)
+    app.include_router(chunks.router)
+    app.include_router(snapshot.router)
     return app

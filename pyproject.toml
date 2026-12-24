@@ -13,8 +13,18 @@ dependencies = [
     "sqlalchemy>=2.0",
     "alembic>=1.13",
     "psycopg[binary]>=3.1",
+    "pgvector>=0.3",
     "redis>=5.0",
     "structlog>=24.1",
+    "jinja2>=3.1",
+    "duckdb>=1.0",
+    "pypdf>=5.0",
+    "python-docx>=1.1",
+    "openpyxl>=3.1",
+    "python-multipart>=0.0.9",
+    "openai>=1.0",
+    "litellm>=1.83,<2",
+    "tiktoken>=0.7",
 ]
 
 [dependency-groups]
@@ -43,6 +53,8 @@ markers = [
     "postgres: needs a real database via TEST_DATABASE_URL (skipped otherwise)",
     "smoke: fast hermetic subset run on every CI trigger",
     "live_llm: calls a real provider; only with RAG_LIVE_LLM=1",
+    "real_data: reads the arancel-mx snapshot on disk; skipped when absent",
+    "ui: Playwright UI tests; needs PLAYWRIGHT_UI=1 and a running server",
 ]
 
 [tool.ruff]

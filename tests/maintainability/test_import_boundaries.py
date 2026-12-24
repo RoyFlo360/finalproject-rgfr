@@ -41,7 +41,13 @@ def test_observability_does_not_import_api() -> None:
 
 
 def test_api_only_imports_shared_and_observability_from_the_package() -> None:
-    allowed_roots = ("customs_rag.shared", "customs_rag.observability", "customs_rag.api")
+    allowed_roots = (
+        "customs_rag.shared",
+        "customs_rag.observability",
+        "customs_rag.api",
+        "customs_rag.classification.schemas",
+        "customs_rag.corpus.schemas",
+    )
     for path in _files("api"):
         for module in _imports(path):
             if module.startswith("customs_rag"):

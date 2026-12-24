@@ -20,6 +20,12 @@ def _config(db_path: Path) -> Config:
     return config
 
 
+def _head_revision(config: Config) -> str:
+    from alembic.script import ScriptDirectory
+
+    return ScriptDirectory.from_config(config).get_current_head() or ""
+
+
 def test_upgrade_head_then_downgrade_base(tmp_path: Path) -> None:
     db_path = tmp_path / "migration.db"
     config = _config(db_path)
@@ -28,7 +34,7 @@ def test_upgrade_head_then_downgrade_base(tmp_path: Path) -> None:
     assert "alembic_version" in inspect(engine).get_table_names()
     with engine.connect() as conn:
         rows = conn.execute(text("SELECT version_num FROM alembic_version")).fetchall()
-    assert [row[0] for row in rows] == ["0001_baseline"]
+    assert [row[0] for row in rows] == [_head_revision(config)]
     engine.dispose()
     command.downgrade(config, "base")
     engine = create_engine(f"sqlite:///{db_path.as_posix()}")

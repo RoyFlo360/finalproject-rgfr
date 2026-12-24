@@ -1,0 +1,15 @@
+{
+  "routes": [
+    { "method": "GET", "path": "/v1/health" },
+    { "method": "GET", "path": "/v1/snapshot" },
+    { "method": "GET", "path": "/v1/conversations" },
+    { "method": "POST", "path": "/v1/conversations" },
+    { "method": "GET", "path": "/v1/conversations/{conversation_id}" },
+    { "method": "POST", "path": "/v1/conversations/{conversation_id}/messages" },
+    { "method": "POST", "path": "/v1/ingest" },
+    { "method": "GET", "path": "/v1/ingest/{run_id}" },
+    { "method": "GET", "path": "/v1/ingest" },
+    { "method": "POST", "path": "/v1/classify" },
+    { "method": "POST", "path": "/v1/reviews/{request_id}" }
+  ]
+}

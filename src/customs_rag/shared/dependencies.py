@@ -1,7 +1,7 @@
-"""Composition root: lazy, lru_cached factories for shared collaborators.
+"""Composition root: lazy factories for shared collaborators.
 
-Every shared singleton (Settings, engine, session factory, Redis client, probe
-callables) is built here and nowhere else. Tests replace them through
+Every shared singleton (Settings, engine, session factory, probes and the
+module services) is built here and nowhere else. Tests replace them through
 ``app.dependency_overrides`` or by calling ``cache_clear`` on the factory.
 """
 
@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import threading
+import time
 from collections.abc import Callable
 
 from sqlalchemy import Engine, text
@@ -21,6 +22,7 @@ Probe = Callable[[], tuple[bool, str]]
 
 _LOCK = threading.RLock()
 _ENGINES: dict[str, Engine] = {}
+_LEXICON_TTL_SECONDS = 60.0
 
 
 def get_engine() -> Engine:
@@ -98,13 +100,149 @@ def get_redis_probe() -> Probe:
     return _probe_redis
 
 
+# --- corpus / ingestion ----------------------------------------------------
+
+
+def get_corpus_store():
+    """The Postgres chunk store over the shared engine (also a CorpusReader)."""
+    from customs_rag.corpus.adapters.store_postgres import PostgresChunkStore
+
+    return PostgresChunkStore(get_engine())
+
+
+def get_corpus_reader():
+    """The read side of the corpus: snapshot summary, chunk lookup, lexicon."""
+    return get_corpus_store()
+
+
+def get_embedder():
+    """FakeEmbedder under LLM_FAKE, otherwise the OpenAI embedding adapter."""
+    settings = get_settings()
+    if settings.LLM_FAKE:
+        from customs_rag.corpus.fakes import FakeEmbedder
+
+        return FakeEmbedder()
+    from customs_rag.corpus.adapters.embedder_openai import OpenAIEmbedder
+
+    return OpenAIEmbedder(
+        settings.OPENAI_API_KEY,
+        settings.EMBEDDING_MODEL,
+        settings.EMBEDDING_DIMENSIONS,
+        settings.EMBEDDING_BATCH_SIZE,
+    )
+
+
+def get_ingestion_service():
+    """IngestionService over the store and embedder."""
+    from customs_rag.corpus.service import IngestionService
+
+    return IngestionService(get_corpus_store(), get_embedder(), settings=get_settings())
+
+
+# --- classification --------------------------------------------------------
+
+
+def get_llm_client():
+    """FakeLLMClient under LLM_FAKE, otherwise the LiteLLM adapter."""
+    settings = get_settings()
+    if settings.LLM_FAKE:
+        from customs_rag.classification.fakes import FakeLLMClient
+
+        return FakeLLMClient()
+    from customs_rag.classification.llm_adapters import LiteLLMClient
+
+    return LiteLLMClient(settings)
+
+
+def get_reranker():
+    """The configured reranker (NoopReranker unless RERANK_ENABLED)."""
+    from customs_rag.retrieval.rerank import build_reranker
+
+    return build_reranker(get_settings())
+
+
+def get_retrieval_service():
+    """RetrievalService over the Postgres searcher, embedder and reranker."""
+    from customs_rag.retrieval.adapters.postgres_searcher import PostgresChunkSearcher
+    from customs_rag.retrieval.service import RetrievalService
+
+    settings = get_settings()
+    return RetrievalService(
+        PostgresChunkSearcher(get_engine(), settings),
+        get_embedder(),
+        get_reranker(),
+        settings,
+    )
+
+
+def get_lexicon_provider() -> Callable[[], frozenset[str]]:
+    """Corpus lexicon reader with a 60 s in-process cache and empty fallback."""
+    cache: dict[str, float | frozenset[str]] = {}
+
+    def _lexicon() -> frozenset[str]:
+        now = time.monotonic()
+        cached_at = cache.get("at")
+        cached_value = cache.get("value")
+        if isinstance(cached_at, float) and isinstance(cached_value, frozenset) and (
+            now - cached_at < _LEXICON_TTL_SECONDS
+        ):
+            return cached_value
+        try:
+            value = frozenset(get_corpus_reader().lexicon() or ())
+        except Exception:  # noqa: BLE001 - a missing lexicon only weakens grounding
+            return cache.get("value") if isinstance(cache.get("value"), frozenset) else frozenset()
+        cache["at"] = now
+        cache["value"] = value
+        return value
+
+    return _lexicon
+
+
+def get_trace_sink():
+    """NoopTraceSink under LLM_FAKE, otherwise the Postgres trace sink."""
+    from customs_rag.classification.repository import build_trace_sink
+
+    return build_trace_sink(get_engine(), fake=get_settings().LLM_FAKE)
+
+
+def get_classification_service():
+    """ClassificationService wired with retrieval, LLM, lexicon and trace sink."""
+    from customs_rag.classification.service import ClassificationService
+
+    return ClassificationService(
+        get_retrieval_service(),
+        get_llm_client(),
+        get_settings(),
+        lexicon_provider=get_lexicon_provider(),
+        trace_sink=get_trace_sink(),
+    )
+
+
+def get_classification_repository():
+    """The Postgres classification repository over the shared engine."""
+    from customs_rag.classification.repository import PostgresClassificationRepository
+
+    return PostgresClassificationRepository(get_engine())
+
+
 __all__ = [
     "Probe",
     "Settings",
+    "get_classification_repository",
+    "get_classification_service",
+    "get_corpus_reader",
+    "get_corpus_store",
     "get_database_probe",
+    "get_embedder",
     "get_engine",
+    "get_ingestion_service",
+    "get_lexicon_provider",
+    "get_llm_client",
     "get_redis_probe",
+    "get_reranker",
+    "get_retrieval_service",
     "get_session_factory",
     "get_settings",
+    "get_trace_sink",
     "reset_engines",
 ]

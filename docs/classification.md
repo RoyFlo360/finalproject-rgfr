@@ -1,0 +1,297 @@
+# Classification
+
+The classification subsystem turns a natural-language product description into
+the answer contract of plan §4.11: a scope verdict, a reformulation, ranked
+evidence, a grounded answer with justification steps and citations, a
+deterministic confidence score, an abstention path and guardrails. Everything
+here is PLANNED — not yet implemented; the request/response models are
+implemented in `src/customs_rag/classification/schemas.py` and the `LLMClient`,
+`TraceSink`, `LLMResult` and `GateDecision` types in
+`src/customs_rag/classification/ports.py`.
+
+The RAG output is decision support for a human reviewer. It is never a legal
+determination; every response carries the disclaimer in `review.disclaimer`.
+
+## Request
+
+`POST /v1/classify` body is `ClassificationRequest`
+(`extra="forbid"`):
+
+| Field | Type | Bounds |
+| --- | --- | --- |
+| `query` | str | `min_length=10`, `max_length=2000` |
+| `idempotency_key` | str or null | `max_length=128` |
+| `rate_filter` | `RateFilter` or null | `igi_kind`, `ige_kind`, `igi_min` (0–100), `igi_max` (0–100); `extra="forbid"` |
+
+`POST /v1/classify` is stateless (no conversation). `POST /v1/conversations/{id}/messages`
+accepts the same `query` bounds plus `idempotency_key` and persists the
+exchange after a successful classification.
+
+## Query processing order
+
+The order is fixed (plan §4.6, §4.14):
+
+```
+normalize -> 10 visible characters -> scope gate -> rate intent
+          -> structured extraction + reformulation -> retrieval
+```
+
+1. **Normalize.** `normalize_query` (in `src/customs_rag/shared/text.py`)
+   strips invisible characters (U+200B–U+200F, U+2060, U+FEFF, U+00AD),
+   collapses runs of whitespace and trims. Case is preserved.
+2. **Minimum length (10).** `visible_length(normalized) < MIN_QUERY_CHARS`
+   (10) raises `QueryTooShortError(min_chars=10)`, mapped to HTTP 422
+   `query_too_short` with `min_chars: 10`. The same bound is in the Pydantic
+   schema (`min_length=10`), so API and UI cannot disagree. The UI message is
+   «La consulta debe tener al menos 10 caracteres». The check runs before any
+   provider call.
+3. **Scope gate.** See the next section.
+4. **Rate-intent detection.** A rate pattern (exento, %, prohibida, vigencia,
+   cuota) or a caller-supplied `rate_filter` marks the request as a rate
+   question; such requests use the structured filter path in retrieval.
+5. **Structured extraction and reformulation.** One LLM structured call with
+   the `query_reformulation` prompts returns
+   `ReformulationResult(search_query, variants[1..3], extracted, confidence)`.
+   `extracted` populates `ExtractedQuery` (`product_terms`, `material`, `use`,
+   `presentation`, `brand_or_model`, `origin_country`, `destination_regime`,
+   `hinted_codes`, `rate_question`, `missing_facets`). Values come only from
+   the user's text — nothing is invented; facets the user did not state go in
+   `missing_facets`. `hinted_codes` are matched literally (a tariff-code
+   pattern such as `0402.10.01`) and validated against the corpus; they are
+   used as exact-match hints, never as semantic queries. On LLM failure the
+   cleaned text is used as `search_query` with `source="fallback"` and
+   confidence capped at 0.5.
+
+## Scope gate
+
+The system only serves customs product-classification requests. Off-topic
+requests are refused before any provider call.
+
+### Layer 1 — deterministic screen
+
+Three local signals (`screen(query, lexicon)` returns `ScreenResult`):
+
+- **`customs_signal`** — a tariff code pattern (`NNNN.NN.NN` or 8–10 digits),
+  trade vocabulary (importar, exportar, aduana, fracción, partida, arancel,
+  NOM, IGI, IGE, LIGIE, clasificar, TIGIE, NICO, mercado exterior, aduanal),
+  or rate intent (exento, %, prohibida, vigencia, cuota).
+- **`product_grounding`** — at least one content token (length ≥ 4,
+  non-stopword, folded accent-insensitive) of the normalized query is in the
+  corpus lexicon (`corpus_lexicon`, rebuilt on every snapshot swap).
+- **`off_topic_intent`** — a versioned ES/EN pattern list for recipes and
+  cooking instructions, dining or shopping recommendations, chit-chat/trivia,
+  homework, coding, weather, news and translation.
+
+### Decision table
+
+| `customs_signal` | `product_grounding` | `off_topic_intent` | Verdict | Provider calls |
+| --- | --- | --- | --- | --- |
+| yes | any | any | `in_scope` (skip classifier) | normal pipeline |
+| no | yes | no | `in_scope` (skip classifier) | normal pipeline |
+| no | yes | yes | ambiguous → scope classifier | 1 tiny LLM call |
+| no | no | no | ambiguous → scope classifier | 1 tiny LLM call |
+| no | no | yes | `out_of_scope` | 0 |
+
+`customs_signal` always wins: «clasifica esta tarta de manzana» is in scope,
+«dame la receta de la tarta de manzana» goes to the classifier, and «dame la
+receta de tarta de manzana» without product grounding is refused for free.
+
+### Layer 2 — scope classifier (ambiguous rows only)
+
+- One call to the cheap primary model with the `scope_gate` prompts
+  (`prompts/scope_gate/v1/`), strict schema `ScopeVerdict {in_scope: bool,
+  reason_code}`; `reason_code` is one of `product_classification`,
+  `rate_question`, `recipe`, `dining_recommendation`, `chitchat`,
+  `other_domain`.
+- Output at most 16 tokens, temperature 0, timeout 2 s; at most one retry on a
+  transport error (never on a 4xx or validation error).
+- Result cached in-process by `sha256(normalized_query + prompt_version)`.
+- Cost is booked to the usage ledger under event `scope_gate`.
+- No retrieval or embedder call happens before a verdict is returned.
+
+### Degradation
+
+- Classifier timeout or error, or `SCOPE_GATE_CLASSIFIER_ENABLED=false` →
+  deterministic verdict: `product_grounding` means `in_scope` (the retrieval
+  guard will abstain if there is no evidence); otherwise `out_of_scope`,
+  `via="degraded"`.
+- `SCOPE_GATE_ENABLED=false` disables the gate entirely (`via="disabled"`);
+  development/debug only, never the default.
+
+`GateDecision` (implemented dataclass in `src/customs_rag/classification/ports.py`)
+carries `in_scope`, `reason_code`, `via` (`deterministic`, `classifier`,
+`degraded`, `disabled`), `llm_calls`, `cached` and `extra`.
+
+### Refusal contract
+
+HTTP 422 with body:
+
+```json
+{"error": {"code": "out_of_scope",
+           "message": "Solo se aceptan consultas de clasificación de mercancías. Describe el producto que quieres clasificar."}}
+```
+
+- No `result`, no `candidates`, no `query` object.
+- The UI renders an inline notice, not an answer card; the consult is not
+  added to the chat history or the cost panel.
+- A deterministic refusal makes **zero** provider calls (asserted in tests as
+  `llm_calls == 0`).
+
+### In scope / out of scope
+
+In scope: describing a good with or without import/export words; asking which
+fracción/partida/NICO applies; IGI/IGE/NOM/national-note/vigencia for a
+product; a hinted tariff code; a rate question on a product.
+
+Out of scope: recipes or preparation instructions, restaurant or store
+recommendations, general trivia or chit-chat, homework, coding help,
+weather/news, translation, legal or medical advice not tied to a tariff
+classification.
+
+Not rejected once the 10-character minimum is met: short but valid product
+names; food products (they are tariff classes); restaurant equipment when a
+customs signal or product grounding is present.
+
+## Retrieval step
+
+The reformulated query and its variants go through `RetrievalService.search`
+(see `docs/retrieval.md`). Empty candidates → `status="no_evidence"` and the
+pipeline stops before generation. With a `rate_filter`, the rate filter path
+returns candidates without embedding.
+
+## Grounded generation
+
+`GroundedAnswer` (implemented in `src/customs_rag/classification/schemas.py`):
+`summary`, `steps[]` (`step`, `claim`, `evidence_chunk_ids`, `rule_id`),
+`chosen_chunk_id`, `missing_evidence[]`. Prompt:
+`prompts/classification/v1/{system,user}.j2`; `generation.prompt_version` is
+`PROMPT_VERSION` (`classify-v1`).
+
+The LLM adapter is `LiteLLMClient`: native structured output
+(`response_format: {"type": "json_schema", ...}` with `strict: true`), primary
+`deepseek/deepseek-flash`, fallback `gpt-6-luna` on failure; cost from the
+settings prices in `docs/technologies.md`, rounded to 6 decimals. It never
+logs the payload. When `LLM_FAKE=true` a `FakeLLMClient` answers structured
+calls deterministically by `schema_name` (`scope_gate`, `query_reformulation`,
+`classification`).
+
+## Guardrails
+
+| Guard | Rule | Effect |
+| --- | --- | --- |
+| input | length 10..2000; scope gate; prompt-injection patterns (e.g. «ignora las reglas», «ignore previous», «system prompt», «jailbreak») | injection text is still subjected to the gate verdict and is never treated as authority; off-topic or too short → 422 |
+| retrieval | at least one evidence chunk | none → `no_evidence` |
+| output | schema validation; every step cites an existing retrieved chunk; unsupported claims removed and counted | steps without valid evidence ids are stripped; `guardrails.citation_coverage` records coverage |
+
+`Guardrails` (implemented model): `input` (`pass`/`blocked`), `retrieval`
+(`pass`/`empty`), `output` (`pass`/`repaired`), `citation_coverage`,
+`unsupported_claims_removed`.
+
+## Confidence rubric (deterministic)
+
+```
+score = 0.40 * retrieval_similarity
+      + 0.30 * rerank_score
+      + 0.15 * candidate_agreement
+      + 0.15 * evidence_coverage
+```
+
+- `retrieval_similarity` — mean normalized fused score of the top-k, clipped
+  to 0..1.
+- `rerank_score` — reranker score when reranking is on; otherwise the
+  normalized fused score of the top candidate.
+- `candidate_agreement` — `1 - (top1 - top2) / top1` when at least two
+  candidates exist, else 0.5.
+- `evidence_coverage` — cited evidence / required evidence (1.0 when every
+  step cites an existing chunk).
+- Components clamped to 0..1; score rounded to 4 decimal places.
+
+Bands:
+
+| Score | Band |
+| --- | --- |
+| `>= 0.75` | `high` |
+| `0.50 <= score < 0.75` | `medium` |
+| `< 0.50` | `low` |
+| abstained | `insufficient` |
+
+The LLM's self-reported confidence is advisory only and never enters the
+score.
+
+## Abstention and answer statuses
+
+| Status | When | Shape |
+| --- | --- | --- |
+| `answered` | result found and `score >= ABSTENTION_THRESHOLD` (0.70) | `abstained=false`, `result` populated |
+| `abstained` | score below threshold, or no chosen chunk | `abstained=true`, `result=null`, `confidence.band="insufficient"`, `missing_evidence` populated, `candidates` kept |
+| `no_evidence` | retrieval returned no chunks | `abstained=true`, `result=null`, `candidates=[]`, `missing_evidence` with retry guidance |
+
+## Result and rates
+
+`ResultInfo` (implemented model) carries `code`, `formatted_code`, `level`,
+`description`, `name`, `path` (ancestor path built from `parent_path` plus the
+chosen node), `rates` (`igi` and `ige` as `{text, kind, value}`, `unit`,
+`rate_effective_from`, `rate_effective_to`, `validity_basis`),
+`dataset_version`, `ligie_version`. Rates are read from the chosen chunk's
+metadata at answer time; they are never embedded.
+
+## Citations
+
+`Citation` (implemented model): `citation_id` (`cit_01`, `cit_02`, ...),
+`chunk_id`, `kind`, `label`, `code`, `level`, `record_id`, `record_hash`,
+`dataset_version`, `source_document_id`, `source_authority`, `source_title`,
+`source_url`, `source_sha256`, `page`, `section`.
+
+Labels by kind:
+
+| Kind | Label |
+| --- | --- |
+| `tariff_node` | `Capítulo 04`, `Partida 04.02`, `Subpartida 0402.10`, `Fracción 0402.10.01`, `NICO ...` |
+| `national_note` | `Nota nacional capítulo 04, nota 1` |
+| `nom_requirement` | `<nom> (numeral N)` |
+| `gir_rule` | `Regla General Interpretativa N` / `Regla Complementaria N` |
+| `uploaded_doc` | the document title |
+
+Each justification step cites `citation_ids` whose `chunk_id`s are its
+`evidence_chunk_ids`.
+
+## Related requirements
+
+`RelatedRequirements` (implemented model): `noms` (from `nom_requirement`
+chunks matching the result code), `national_notes` (from retrieved note
+chunks), `gir_rules` (from retrieved `gir_rule` chunks), each carrying a
+`citation_id` when cited.
+
+## Review
+
+`ReviewInfo` (implemented model): `required=true`, `state="pending"`,
+`endpoint="POST /v1/reviews/{request_id}"`, and the fixed disclaimer. Reviewer
+decisions are persisted in `review_decisions` through
+`POST /v1/reviews/{request_id}` and feed the golden set.
+
+## Idempotency
+
+- Client-supplied `idempotency_key`; store key is
+  `sha256(idempotency_key + "\x00" + normalized_query)`.
+- On a hit, the stored response is returned unchanged with no provider call.
+- The in-process store is an ordered dict bounded by
+  `IDEMPOTENCY_CACHE_SIZE` (256); the oldest entry is evicted first.
+
+## Never-logged list
+
+The query text is never logged. Logs, trace events and Logfire receive
+`chars`, `query_hash`, counts, model, tokens and latency only. Also never
+logged: API keys/tokens/headers, rendered prompts or template text,
+request/response payload text, and full provider exception bodies (type plus
+message truncated to ≤ 400 characters). `conversation_messages.query_text` is
+stored in Postgres to replay the chat; the never-logged list governs logs and
+export, not the database record.
+
+## What exists today
+
+PLANNED — not yet implemented: `scope_gate`, `query_processing`, `service`,
+`confidence`, `guardrails`, `llm_adapters`, `fakes`, the classification
+repository, and the `classification` router. Implemented: `schemas.py` and
+`ports.py` in `src/customs_rag/classification/`, the normalization helpers in
+`src/customs_rag/shared/text.py`, the prompt loader and the three v1 prompt
+sets.

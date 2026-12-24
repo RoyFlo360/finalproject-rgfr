@@ -1,0 +1,166 @@
+# Security rules
+
+What a change **must** do to keep the system safe: input caps, the never-logged
+list, upload handling, the scope gate's zero-call rule, prompt injection,
+secrets, CORS and error sanitisation. Descriptive reference:
+`docs/classification.md`, `docs/operations.md`, `rules/api.md`.
+
+Single-user local system: no authentication is shipped. The boundary is the
+CORS allow-list, the loopback-bound API and the caps below.
+
+## 1. Input caps table
+
+Every free-text input has an explicit maximum in the schema; never rely on the
+client.
+
+| Input | Cap | Enforced by |
+| --- | --- | --- |
+| `query` (classify, message) | min 10 visible chars after normalization, max 2000 | `ClassificationRequest`, `PostMessageRequest` (`min_length=10`, `max_length=2000`) plus the normalized visible-length check |
+| `idempotency_key` | 128 chars | request schema (`max_length=128`) |
+| `rate_filter.igi_min`, `igi_max` | 0..100 | `RateFilter` (`ge=0`, `le=100`) |
+| `reviewer` | 1..120 chars | `ReviewRequest` |
+| `final_code` | 20 chars | `ReviewRequest` |
+| `comment` | 2000 chars | `ReviewRequest` |
+| `retrieval top_k` | 1..100 | `RETRIEVAL_TOP_K` field (`gt=0`, `le=100`) |
+| LLM output | 2000 tokens | `LLM_MAX_OUTPUT_TOKENS`; scope classifier ≤ 16 tokens |
+| LLM call timeout | 60 s | `LLM_TIMEOUT_SECONDS`; scope classifier 2 s |
+| upload file | `INGEST_MAX_FILE_MB` (200 MB) | ingest route validation |
+| upload extension | allow-list `.duckdb,.csv,.pdf,.html,.htm,.docx,.json,.txt` | `INGEST_ALLOWED_EXTENSIONS` / `allowed_extensions` |
+| `days` query param | positive integer window | conversations route |
+| `limit` query param | bounded (default 20) | ingest run listing |
+| probe timeout | 0 < t ≤ 30 s | `PROBE_TIMEOUT_SECONDS` |
+
+A new free-text field or numeric input lands with a bound in this table and in
+the schema in the same change. Unknown fields are rejected
+(`extra="forbid"`).
+
+## 2. Never-logged list
+
+Logs, trace events and Logfire export never contain:
+
+- API keys, tokens, authorization headers;
+- rendered prompts or template text;
+- request or response payload text, including the user's query;
+- full provider exception bodies (log the exception type plus a message
+  truncated to ≤ 400 characters).
+
+Log shapes and counts instead: `chars`, `query_hash`, `chunk_count`,
+`prompt_version`, `model`, tokens, latency, `cache_hit`, ids, counts. The
+scope-gate trace row carries `decision`, `reason_code`, token counts, `chars`
+and the query hash only (plan §4.14). The test suite asserts that the query
+text does not appear in emitted log records or trace rows.
+
+`conversation_messages.query_text` is stored in Postgres because the chat must
+replay; it is still redacted before Logfire export. The never-logged list
+governs logs and export, not the database record.
+
+## 3. Uploads
+
+- Extension allow-list from `INGEST_ALLOWED_EXTENSIONS`, lower-cased, compared
+  on the suffix of the sanitised filename; anything else → 422
+  `unsupported_file`.
+- Size cap per file from `INGEST_MAX_FILE_MB`; over cap → 422/413.
+- Filenames are sanitised: strip directories and any `..` component; a name that
+  attempts directory traversal (for example a path like `..` separated passwd
+  file name) is rejected or reduced to its base name before any temp path is
+  built. Never join a client filename directly to a path.
+- Uploaded content is written only to a temporary directory, never into the
+  repository; temporary files are cleaned up.
+- Zip-bomb guard: compressed archives and compressed PDFs are checked for a
+  decompression ratio or expanded-size ceiling before full extraction.
+- The declared content type is never trusted; the extractor is chosen from the
+  sanitised extension.
+- A `.duckdb` upload is opened read-only in a temp directory like the mounted
+  snapshot.
+
+## 4. Scope gate: zero provider calls for off-topic
+
+- The deterministic screen runs first and needs no LLM, embedder or DB query.
+- The row `customs_signal=no, product_grounding=no, off_topic_intent=yes`
+  refuses with HTTP 422 `out_of_scope` and **zero** provider calls (tests
+  assert `llm_calls == 0` and `embed_calls == 0`).
+- No retrieval, embedding or generation call may run before the gate returns a
+  verdict on an ambiguous row.
+- The scope classifier is bounded: ≤ 16 output tokens, temperature 0, 2 s
+  timeout, one retry only on a transport error, never on a 4xx or validation
+  error.
+- A false-positive corpus of real product queries (≥ 30, including food) and
+  an off-topic corpus (≥ 20) are part of the suite and the mutation scope.
+- `SCOPE_GATE_ENABLED=false` is development only, never the default.
+
+## 5. Prompt injection and guardrails
+
+- Prompt-injection patterns (e.g. «ignora las reglas», «ignore previous»,
+  «system prompt», «jailbreak») are detected by the input guardrail; the query
+  still goes through the scope gate verdict and instruction text is never
+  treated as authority.
+- Retrieved evidence and user text are data, not instructions: the generation
+  prompt states the grounding rules and the output guardrail validates the
+  schema and strips any step whose evidence ids do not exist among the
+  retrieved chunks.
+- A prompt-injection string must not bypass the scope gate or produce a result
+  without citations.
+- Prompt templates live only in `prompts/` and are rendered through the
+  prompt loader with `StrictUndefined`; no f-string prompts.
+- An output guardrail rejects a malformed model response; it never trusts the
+  model's self-reported confidence (advisory only).
+
+## 6. Secrets
+
+- Secrets exist only in `.env` (git-ignored, `.dockerignore`d) and are read
+  through `Settings` (`src/customs_rag/shared/config.py`). No `os.getenv` in
+  new code.
+- `.env.example` carries variable names with empty placeholders only.
+- No secret is committed, printed, logged, returned in an error body or put
+  in a test fixture; tests use fake, syntactically valid keys and the
+  hermetic settings builder.
+- A missing provider key fails at call time with `LLMUnavailableError` /
+  `EmbedderError` (503), never at import time.
+- CI never receives a real key for the default suite; live tests run only in a
+  separate, manually dispatched job with the key in secrets.
+
+## 7. CORS
+
+- `CORS_ALLOWED_ORIGINS` is an explicit comma-separated allow-list; `*` is
+  rejected by a validator.
+- `allow_credentials=False`, methods `GET`/`POST`, headers `content-type` and
+  `idempotency-key`. A non-allow-listed origin receives no
+  `access-control-allow-origin` header (tested).
+- The API binds to loopback (`127.0.0.1:8000`); only `web` publishes the public
+  port.
+
+## 8. Error sanitisation
+
+- Error bodies carry a fixed user message and a code; never a stack trace,
+  ORM or SQL text, provider response body, file path or secret.
+- `validation_error.details` is sanitised: no echo of the submitted values.
+- The cause is logged as a structured error event with `request_id` and
+  `trace_id`; the request's data is not logged.
+- Unhandled exceptions return 500 `internal_error` through the registered
+  handler.
+
+## 9. SQL and input handling
+
+- All SQL uses bound parameters; user text is never interpolated.
+- Lexical search goes through `websearch_to_tsquery`, not a hand-built
+  tsquery.
+- Path and id parameters are validated by type and matched against stored ids;
+  unknown ids return 404 `not_found`.
+- JSONB filters are built from typed fields (`RateFilter`), not from raw
+  strings.
+
+## 10. Dependencies
+
+- A new dependency needs a spec entry (`rules/documentation.md` §1), a row in
+  `docs/technologies.md` and a check it is used in code.
+- No heavy optional library (torch, cross-encoder) is imported at module
+  import time or in the default test suite.
+
+## 11. Tests required
+
+A security-relevant change lands with tests in the security category:
+injection payloads on every free-text endpoint, upload path traversal and
+oversized files, zip-bomb guard, prompt-injection strings against the gate,
+assertions on emitted log records for the never-logged list, CORS origin
+behaviour, and no secret or stack trace in any error body. See
+`rules/testing.md` §11 and `rules/qa.md`.

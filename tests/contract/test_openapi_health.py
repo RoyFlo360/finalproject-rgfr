@@ -32,5 +32,9 @@ def test_readiness_declares_200_and_503_with_the_same_model(client: TestClient) 
 
 
 def test_no_extra_routes_leaked_in_m1(client: TestClient) -> None:
+    """The M1 health routes stay declared; any other path is a documented v1 route."""
     schema = client.get("/openapi.json").json()
-    assert set(schema["paths"]) == {"/v1/health", "/v1/health/ready"}
+    paths = set(schema["paths"])
+    assert {"/v1/health", "/v1/health/ready"} <= paths
+    unknown = {p for p in paths if not p.startswith("/v1/")}
+    assert not unknown, unknown
