@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="es" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Propuesta E · 3 diseños de la tarjeta de resultado</title>
+<script>
+  try {
+    var s = JSON.parse(localStorage.getItem('ragMockV2.state.v1') || 'null');
+    if (s && s.prefs && s.prefs.theme) document.documentElement.setAttribute('data-theme', s.prefs.theme);
+  } catch (e) {}
+</script>
+<link rel="stylesheet" href="v2/app.css">
+<style>
+  body { padding: 0 0 50px; }
+  .page-head { max-width: 1240px; margin: 0 auto; padding: 28px 24px 6px; }
+  .page-head h1 { margin: 0 0 6px; font-size: 26px; letter-spacing: -.025em; }
+  .page-head p { margin: 0 0 8px; color: var(--muted); font-size: 13.5px; max-width: 88ch; }
+  .page-head a { color: var(--accent); font-weight: 700; font-size: 13px; text-decoration: none; }
+  .page-head a:hover { text-decoration: underline; }
+  .styles-wrap { max-width: 1240px; margin: 0 auto; padding: 14px 24px 0; display: flex; flex-direction: column; gap: 34px; }
+  .style-section { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 22px; align-items: start; }
+  .style-desc h2 { margin: 0 0 4px; font-size: 17px; letter-spacing: -.015em; }
+  .style-desc .kicker {
+    display: inline-block; font-size: 10.5px; font-weight: 800; text-transform: uppercase;
+    letter-spacing: .09em; color: var(--accent); margin-bottom: 6px;
+  }
+  .style-desc p { margin: 0 0 8px; font-size: 12.5px; color: var(--muted); }
+  .style-desc ul { margin: 0; padding-left: 17px; font-size: 12px; color: var(--muted); display: grid; gap: 4px; }
+  .style-desc li strong { color: var(--text); }
+  .style-slot { min-width: 0; }
+  .style-slot .msg.assistant { max-width: 100%; }
+  .gallery-answer { min-height: 540px; }
+  @media (max-width: 980px) {
+    .style-section { grid-template-columns: 1fr; gap: 10px; }
+  }
+</style>
+</head>
+<body>
+<div class="page-head">
+  <h1>Tres diseños para mostrar la información de la clasificación</h1>
+  <p>Misma consulta, mismos datos: código, ruta arancelaria, contribuciones, candidatos, justificación, citaciones y confianza. Lo que cambia es cómo se organiza la tarjeta de resultado. Puedes cambiar entre estos tres diseños dentro de <a href="05-estacion-v2.html">05-estacion-v2.html</a> (selector «Vista»).</p>
+</div>
+
+<div class="styles-wrap">
+  <section class="style-section">
+    <div class="style-desc">
+      <span class="kicker">Diseño A</span>
+      <h2>Ficha ejecutiva</h2>
+      <p>Lo más importante primero: código, confianza y cifras clave en una franja; justificación y candidatos lado a lado. Es la evolución directa de la tarjeta actual.</p>
+      <ul>
+        <li><strong>Confianza:</strong> píldora + medidor con marcas en 50 % y 75 %.</li>
+        <li><strong>Lectura:</strong> de arriba abajo, sin clics.</li>
+        <li><strong>Mejor para:</strong> revisión rápida y comparación entre consultas.</li>
+      </ul>
+    </div>
+    <div class="style-slot" data-gallery="high" data-gallery-slot="a"></div>
+  </section>
+
+  <section class="style-section">
+    <div class="style-desc">
+      <span class="kicker">Diseño B</span>
+      <h2>Ruta jerárquica</h2>
+      <p>El árbol arancelario es el protagonista: capítulo → partida → subpartida → fracción como línea de tiempo. La confianza es un anillo radial y los candidatos muestran barras comparables.</p>
+      <ul>
+        <li><strong>Confianza:</strong> anillo de progreso con el % al centro.</li>
+        <li><strong>Lectura:</strong> sigue el razonamiento de clasificación de arriba abajo.</li>
+        <li><strong>Mejor para:</strong> explicar y auditar por qué se llegó a la fracción.</li>
+      </ul>
+    </div>
+    <div class="style-slot" data-gallery="high" data-gallery-slot="b"></div>
+  </section>
+
+  <section class="style-section">
+    <div class="style-desc">
+      <span class="kicker">Diseño C · elegido</span>
+      <h2>Pestañas</h2>
+      <p>La tarjeta queda compacta: Resumen visible y Ruta y Candidatos en pestañas; las Citaciones van en un desplegable siempre visible debajo de las pestañas. Menos ruido por respuesta, más clics para ver el detalle.</p>
+      <ul>
+        <li><strong>Confianza:</strong> píldora de color (verde/amarillo/rojo).</li>
+        <li><strong>Contribuciones:</strong> etiqueta y valor alineados a la izquierda.</li>
+        <li><strong>Candidatos:</strong> «Score: 91%» en entero.</li>
+        <li><strong>Citaciones:</strong> desplegable visible en todas las pestañas.</li>
+        <li><strong>Mejor para:</strong> conversaciones largas con muchas consultas.</li>
+      </ul>
+    </div>
+    <div class="style-slot" data-gallery="high" data-gallery-slot="c"></div>
+  </section>
+</div>
+
+<script src="v2/app.js"></script>
+</body>
+</html>

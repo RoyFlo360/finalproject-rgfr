@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Propuesta A · Aduana Clara — RAG de clasificación arancelaria</title>
+<link rel="stylesheet" href="shared/mock.css">
+<style>
+  :root {
+    --bg: #edf1f7;
+    --surface: #ffffff;
+    --surface-2: #f5f8fc;
+    --border: #d7e0ec;
+    --text: #122033;
+    --muted: #5b6b82;
+    --accent: #1d4ed8;
+    --accent-contrast: #ffffff;
+    --accent-ring: rgba(29, 78, 216, .18);
+    --header-bg: #0f2a52;
+    --header-text: #ffffff;
+    --header-muted: #b9cbe6;
+    --header-border: transparent;
+    --header-pill-border: rgba(255, 255, 255, .22);
+    --header-pill-bg: rgba(255, 255, 255, .07);
+    --tabs-bg: #ffffff;
+    --thread-bg: #f5f8fc;
+    --answer-bg: #ffffff;
+    --user-bg: #1d4ed8;
+    --user-text: #ffffff;
+    --ok: #4ade80;
+    --radius: 10px;
+    --shadow: 0 1px 2px rgba(15, 42, 82, .06);
+    --conf-high: #15803d; --conf-high-bg: #e8f6ee;
+    --conf-mid: #946200;  --conf-mid-bg: #fff4cf;
+    --conf-low: #b42318;  --conf-low-bg: #fdeceb;
+    --font-sans: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+    --font-mono: "JetBrains Mono", "Cascadia Code", Consolas, monospace;
+  }
+  .app-header { box-shadow: 0 2px 10px rgba(9, 27, 56, .25); }
+  .brand-mark { border-radius: 9px; box-shadow: inset 0 0 0 2px rgba(255,255,255,.18); }
+  .tabs { position: sticky; top: 0; z-index: 5; }
+  .panel { animation: fade .18s ease; }
+  @keyframes fade { from { opacity: .4; transform: translateY(3px); } to { opacity: 1; transform: none; } }
+  .cost-pane { border-top: 3px solid var(--accent); }
+  .answer { border-left: 3px solid var(--border); }
+  .msg.assistant[data-band="high"] .answer { border-left-color: var(--conf-high); }
+  .msg.assistant[data-band="mid"]  .answer { border-left-color: var(--conf-mid); }
+  .msg.assistant[data-band="low"]  .answer { border-left-color: var(--conf-low); }
+  .card { border-top: 3px solid #dbe4f0; }
+  .upload-card { border-top-color: var(--accent); }
+</style>
+</head>
+<body>
+<header class="app-header">
+  <div class="brand">
+    <div class="brand-mark" aria-hidden="true">RG</div>
+    <div>
+      <div class="brand-title">RGFR · Clasificador arancelario</div>
+      <div class="brand-sub">Apoyo a la revisión humana · LIGIE 2022 · México</div>
+    </div>
+  </div>
+  <div class="header-status">
+    <span class="pill ok">API v1 · en línea</span>
+    <span class="pill">Dataset 2026.12.23.r0001</span>
+    <span class="pill">Redis cache · activo</span>
+  </div>
+</header>
+
+<div class="tabs" role="tablist" aria-label="Secciones principales">
+  <button class="tab is-active" data-tab="helper" id="tab-helper" role="tab" aria-selected="true" aria-controls="panel-helper">
+    <span class="tab-num">01</span>Customs Helper
+  </button>
+  <button class="tab" data-tab="admin" id="tab-admin" role="tab" aria-selected="false" aria-controls="panel-admin">
+    <span class="tab-num">02</span>Admin Panel
+  </button>
+</div>
+
+<main>
+  <!-- ============ CUSTOMS HELPER ============ -->
+  <section class="panel" id="panel-helper" data-panel="helper" role="tabpanel" aria-labelledby="tab-helper">
+    <h2 class="section-title">Customs Helper</h2>
+    <p class="section-sub">Describe la mercancía en lenguaje natural. Recibirás candidatos, evidencia y un nivel de confianza. La decisión final es humana.</p>
+
+    <div class="helper-grid">
+      <div class="chat-pane">
+        <div class="chat-head">
+          <div class="chat-title-row">
+            <span class="chat-title">Conversación</span>
+            <button class="btn primary new-chat" type="button" data-new-chat>+ Nuevo chat</button>
+          </div>
+          <div class="demo-chips">
+            <span>Demos:</span>
+            <button class="chip" type="button" data-demo-band="high">Alta 84 %</button>
+            <button class="chip" type="button" data-demo-band="mid">Media 62 %</button>
+            <button class="chip" type="button" data-demo-band="low">Baja 38 %</button>
+          </div>
+        </div>
+
+        <div class="chat-thread" data-chat-thread aria-live="polite" aria-label="Hilo de conversación"></div>
+
+        <form class="composer" data-chat-form autocomplete="off">
+          <label for="query-a" class="sr-only" style="position:absolute;left:-9999px">Consulta</label>
+          <input id="query-a" data-chat-input type="text" placeholder="Ej. leche en polvo descremada para importar a México…" minlength="15">
+          <button class="btn primary" type="submit">Consultar</button>
+        </form>
+      </div>
+
+      <aside class="cost-pane" aria-label="Costos y consumo">
+        <h3>Costos de la sesión</h3>
+        <div class="cost-total" data-cost-cost>$0.0000</div>
+        <div class="cost-sub">Acumulado de consultas en esta sesión</div>
+        <div class="cost-row"><span>Tokens entrada</span><strong data-cost-tokens-in>0</strong></div>
+        <div class="cost-row"><span>Tokens salida</span><strong data-cost-tokens-out>0</strong></div>
+        <div class="cost-row"><span>Tokens totales</span><strong data-cost-total-tokens>0</strong></div>
+        <div class="cost-row"><span>Consultas</span><strong data-cost-calls>0</strong></div>
+        <p class="cost-note">Modelo primario deepseek-flash · respaldo gpt-6-luna. Caché exacta y semántica en Redis; los aciertos de caché no cobran tokens.</p>
+      </aside>
+    </div>
+  </section>
+
+  <!-- ============ ADMIN PANEL ============ -->
+  <section class="panel" id="panel-admin" data-panel="admin" role="tabpanel" aria-labelledby="tab-admin" hidden>
+    <h2 class="section-title">Admin Panel</h2>
+    <p class="section-sub">Estado del snapshot activo, carga de archivos y ejecución manual de la ingesta.</p>
+
+    <div class="admin-grid">
+      <div class="card snapshot-card">
+        <h3>Snapshot activo</h3>
+        <p class="hint">Fuente de verdad actual del corpus indexado.</p>
+        <dl class="kv">
+          <dt>dataset_version</dt><dd>2026.12.23.r0001</dd>
+          <dt>schema_version</dt><dd>2</dd>
+          <dt>effective_as_of</dt><dd>2026-12-23</dd>
+          <dt>Filas de arancel</dt><dd>26,648</dd>
+          <dt>Notas nacionales</dt><dd>266</dd>
+          <dt>Requisitos NOM</dt><dd>3,305</dd>
+          <dt>Reglas GIR</dt><dd>indexadas (pp. 848–850)</dd>
+          <dt>Estado</dt><dd><span class="state ok">Activo</span></dd>
+          <dt>SHA-256 DuckDB</dt><dd>39a7c1e0…b4f92d</dd>
+        </dl>
+      </div>
+
+      <div class="card upload-card">
+        <h3>Cargar snapshot o documentos</h3>
+        <p class="hint">DuckDB, CSV, PDF, HTML, DOCX, JSON o TXT. Límite 200 MB por archivo.</p>
+
+        <div class="dropzone" data-dropzone tabindex="0" role="button" aria-label="Zona para arrastrar archivos">
+          <span class="dz-icon" aria-hidden="true">⬆</span>
+          <p>Arrastra archivos aquí o selecciónalos desde tu equipo</p>
+          <div class="dropzone-actions">
+            <button class="btn" type="button" data-browse-btn>Seleccionar archivo</button>
+            <button class="btn ghost" type="button" data-demo-file>Añadir arancel_mx.duckdb (demo)</button>
+          </div>
+          <input type="file" data-file-input hidden multiple accept=".duckdb,.csv,.pdf,.html,.docx,.json,.txt">
+        </div>
+
+        <ul class="file-list" data-file-list aria-label="Archivos seleccionados"></ul>
+
+        <fieldset class="mode-picker">
+          <legend>Modo de ingesta</legend>
+          <label class="mode-option"><input type="radio" name="ingest-mode" value="replace" checked> Reemplazar snapshot <small>(nueva versión)</small></label>
+          <label class="mode-option"><input type="radio" name="ingest-mode" value="append"> Añadir documentos <small>(conserva el snapshot)</small></label>
+        </fieldset>
+
+        <div class="ingest-actions">
+          <button class="btn primary" type="button" data-ingest-btn disabled>Iniciar ingesta</button>
+          <span class="ingest-status" data-ingest-status data-state="idle" role="status">Sin ejecución</span>
+        </div>
+
+        <div class="progress" aria-hidden="true"><span data-progress></span></div>
+
+        <ul class="stages" aria-label="Etapas del pipeline">
+          <li data-stage="extract">extract</li>
+          <li data-stage="clean">clean</li>
+          <li data-stage="normalize">normalize</li>
+          <li data-stage="validate">validate</li>
+          <li data-stage="reconcile">reconcile</li>
+          <li data-stage="chunk">chunk</li>
+          <li data-stage="embed">embed</li>
+          <li data-stage="index">index</li>
+        </ul>
+
+        <div class="report" data-report hidden>
+          <h4>Reporte de la ingesta</h4>
+          <div class="report-grid">
+            <div><span>Filas</span><strong data-report-rows>0</strong></div>
+            <div><span>Chunks</span><strong data-report-chunks>0</strong></div>
+            <div><span>Cuarentena</span><strong data-report-quarantined>0</strong></div>
+            <div><span>Duración</span><strong data-report-duration>0</strong></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card runs-card">
+        <h3>Historial de ingestas</h3>
+        <p class="hint">Cada ejecución queda ligada a su snapshot y reporte.</p>
+        <div class="runs-table-wrap">
+          <table class="runs">
+            <thead>
+              <tr><th>Run</th><th>Modo</th><th>Estado</th><th>Filas</th><th>Chunks</th><th>Fecha</th></tr>
+            </thead>
+            <tbody data-runs-body>
+              <tr>
+                <td>run_20261223_A01</td><td>Reemplazar snapshot</td>
+                <td><span class="state ok">Completada</span></td><td>26,648</td><td>36,421</td><td>23 dic 2026, 18:42</td>
+              </tr>
+              <tr>
+                <td>run_20261222_A00</td><td>Añadir documentos</td>
+                <td><span class="state ok">Completada</span></td><td>3</td><td>148</td><td>22 dic 2026, 10:15</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script src="shared/mock.js"></script>
+</body>
+</html>

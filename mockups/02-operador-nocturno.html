@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Propuesta B · Operador Nocturno — RAG de clasificación arancelaria</title>
+<link rel="stylesheet" href="shared/mock.css">
+<style>
+  :root {
+    --bg: #0b1120;
+    --surface: #111a2e;
+    --surface-2: #0d1527;
+    --border: #22304a;
+    --text: #e5edf7;
+    --muted: #8c9cb5;
+    --accent: #38bdf8;
+    --accent-contrast: #04121f;
+    --accent-ring: rgba(56, 189, 248, .25);
+    --header-bg: #0a0f1c;
+    --header-text: #e5edf7;
+    --header-muted: #8c9cb5;
+    --header-border: 1px solid #1c2940;
+    --header-pill-border: #22304a;
+    --header-pill-bg: #0f182b;
+    --tabs-bg: #0a0f1c;
+    --thread-bg: #0a1222;
+    --answer-bg: #101a2e;
+    --user-bg: #0e7490;
+    --user-text: #e6fbff;
+    --ok: #34d399;
+    --radius: 8px;
+    --shadow: 0 8px 24px rgba(0, 0, 0, .35);
+    --conf-high: #4ade80; --conf-high-bg: rgba(74, 222, 128, .12);
+    --conf-mid: #facc15;  --conf-mid-bg: rgba(250, 204, 21, .12);
+    --conf-low: #f87171;  --conf-low-bg: rgba(248, 113, 113, .14);
+    --drop-hover: rgba(56, 189, 248, .08);
+    --dz-bg: #0a1222;
+    --font-sans: "Inter", "Segoe UI", system-ui, sans-serif;
+    --font-mono: "JetBrains Mono", "Cascadia Code", Consolas, monospace;
+  }
+  body { background-image: radial-gradient(circle at 85% -10%, rgba(56,189,248,.10), transparent 42%); background-attachment: fixed; }
+  .app-header { padding: 12px 22px; }
+  .brand-mark { border-radius: 6px; background: linear-gradient(135deg, #38bdf8, #22d3ee); color: #04121f; }
+  .brand-title { letter-spacing: .01em; }
+  .tabs { padding: 8px 22px; gap: 6px; border-bottom: 0; background: transparent; }
+  .tab { border: 1px solid var(--border); border-radius: 6px; padding: 8px 14px; font-family: var(--font-mono); font-size: 12.5px; }
+  .tab.is-active { background: rgba(56,189,248,.12); border-color: var(--accent); color: var(--accent); }
+  .tab.is-active::after { display: none; }
+  .panel { padding-top: 14px; }
+  .chat-thread { border-radius: 6px; border-color: #1b2a44; }
+  .answer { border-radius: 6px; border-color: #243553; }
+  .msg.assistant[data-band="high"] .answer { box-shadow: inset 3px 0 0 var(--conf-high), var(--shadow); }
+  .msg.assistant[data-band="mid"]  .answer { box-shadow: inset 3px 0 0 var(--conf-mid), var(--shadow); }
+  .msg.assistant[data-band="low"]  .answer { box-shadow: inset 3px 0 0 var(--conf-low), var(--shadow); }
+  .msg.user .bubble { border-radius: 6px 6px 2px 6px; }
+  .confidence { border-radius: 6px; font-family: var(--font-mono); }
+  .cost-pane { border-top: 2px solid var(--accent); border-radius: 6px; background: #0d1629; }
+  .cost-total { color: var(--accent); }
+  .card { border-radius: 6px; }
+  .btn { border-radius: 6px; }
+  .btn.primary { color: #04121f; font-weight: 800; }
+  .btn.ghost { color: var(--muted); }
+  .dropzone { border-radius: 6px; }
+  .state { border-radius: 5px; font-family: var(--font-mono); font-size: 10px; }
+  .chip { background: #0d1629; border-radius: 6px; }
+  .section-title { font-family: var(--font-mono); font-size: 16px; }
+  .section-title::before { content: "> "; color: var(--accent); }
+  .answer summary { color: var(--accent); }
+</style>
+</head>
+<body>
+<header class="app-header">
+  <div class="brand">
+    <div class="brand-mark" aria-hidden="true">rgfr@</div>
+    <div>
+      <div class="brand-title">RGFR · Operador Nocturno</div>
+      <div class="brand-sub">Clasificación arancelaria asistida · consola de revisión</div>
+    </div>
+  </div>
+  <div class="header-status">
+    <span class="pill ok">api:v1 online</span>
+    <span class="pill">ds 2026.12.23.r0001</span>
+    <span class="pill">redis:cache</span>
+  </div>
+</header>
+
+<div class="tabs" role="tablist" aria-label="Secciones principales">
+  <button class="tab is-active" data-tab="helper" id="tab-helper" role="tab" aria-selected="true" aria-controls="panel-helper">Customs Helper</button>
+  <button class="tab" data-tab="admin" id="tab-admin" role="tab" aria-selected="false" aria-controls="panel-admin">Admin Panel</button>
+</div>
+
+<main>
+  <section class="panel" id="panel-helper" data-panel="helper" role="tabpanel" aria-labelledby="tab-helper">
+    <h2 class="section-title">Customs Helper</h2>
+    <p class="section-sub">Modo revisión: el sistema propone, tú decides. Banda de confianza: verde ≥ 75 % · ámbar 50–74 % · rojo &lt; 50 %.</p>
+
+    <div class="helper-grid">
+      <div class="chat-pane">
+        <div class="chat-head">
+          <div class="chat-title-row">
+            <span class="chat-title" style="font-family:var(--font-mono)">// consulta</span>
+            <button class="btn primary new-chat" type="button" data-new-chat>+ Nuevo chat</button>
+          </div>
+          <div class="demo-chips">
+            <span>Ejemplos:</span>
+            <button class="chip" type="button" data-demo-band="high">Alta 84 %</button>
+            <button class="chip" type="button" data-demo-band="mid">Media 62 %</button>
+            <button class="chip" type="button" data-demo-band="low">Baja 38 %</button>
+          </div>
+        </div>
+
+        <div class="chat-thread" data-chat-thread aria-live="polite" aria-label="Hilo de conversación"></div>
+
+        <form class="composer" data-chat-form autocomplete="off">
+          <input data-chat-input type="text" placeholder="Describe la mercancía… (mínimo 15 caracteres)" minlength="15" aria-label="Consulta">
+          <button class="btn primary" type="submit">Enviar ▸</button>
+        </form>
+      </div>
+
+      <aside class="cost-pane" aria-label="Costos y consumo">
+        <h3>// costos de sesión</h3>
+        <div class="cost-total" data-cost-cost>$0.0000</div>
+        <div class="cost-sub">tokens y USD acumulados</div>
+        <div class="cost-row"><span>tokens_in</span><strong data-cost-tokens-in>0</strong></div>
+        <div class="cost-row"><span>tokens_out</span><strong data-cost-tokens-out>0</strong></div>
+        <div class="cost-row"><span>tokens_total</span><strong data-cost-total-tokens>0</strong></div>
+        <div class="cost-row"><span>consultas</span><strong data-cost-calls>0</strong></div>
+        <p class="cost-note">primario: deepseek-flash · fallback: gpt-6-luna · caché exacta + semántica (Redis). Sin caché, cada consulta genera costo.</p>
+      </aside>
+    </div>
+  </section>
+
+  <section class="panel" id="panel-admin" data-panel="admin" role="tabpanel" aria-labelledby="tab-admin" hidden>
+    <h2 class="section-title">Admin Panel</h2>
+    <p class="section-sub">Control del corpus: snapshot activo, carga e ingesta.</p>
+
+    <div class="admin-grid">
+      <div class="card snapshot-card">
+        <h3>snapshot_activo</h3>
+        <p class="hint">Versión indexada y huella del archivo fuente.</p>
+        <dl class="kv">
+          <dt>dataset_version</dt><dd>2026.12.23.r0001</dd>
+          <dt>schema_version</dt><dd>2</dd>
+          <dt>effective_as_of</dt><dd>2026-12-23</dd>
+          <dt>rows</dt><dd>26,648</dd>
+          <dt>national_notes</dt><dd>266</dd>
+          <dt>nom_requirements</dt><dd>3,305</dd>
+          <dt>gir_rules</dt><dd>indexadas (pp. 848–850)</dd>
+          <dt>status</dt><dd><span class="state ok">ACTIVE</span></dd>
+          <dt>sha256</dt><dd>39a7c1e0…b4f92d</dd>
+        </dl>
+      </div>
+
+      <div class="card upload-card">
+        <h3>cargar_archivo()</h3>
+        <p class="hint">.duckdb .csv .pdf .html .docx .json .txt · máx. 200 MB.</p>
+
+        <div class="dropzone" data-dropzone tabindex="0" role="button" aria-label="Zona para arrastrar archivos">
+          <span class="dz-icon" aria-hidden="true">[ ↓ ]</span>
+          <p>drop files here — o usa los botones</p>
+          <div class="dropzone-actions">
+            <button class="btn" type="button" data-browse-btn>Elegir archivo</button>
+            <button class="btn ghost" type="button" data-demo-file>Adjuntar arancel_mx.duckdb (demo)</button>
+          </div>
+          <input type="file" data-file-input hidden multiple accept=".duckdb,.csv,.pdf,.html,.docx,.json,.txt">
+        </div>
+
+        <ul class="file-list" data-file-list aria-label="Archivos seleccionados"></ul>
+
+        <fieldset class="mode-picker">
+          <legend>modo</legend>
+          <label class="mode-option"><input type="radio" name="ingest-mode" value="replace" checked> Reemplazar snapshot <small>(nueva versión)</small></label>
+          <label class="mode-option"><input type="radio" name="ingest-mode" value="append"> Añadir documentos <small>(conserva snapshot)</small></label>
+        </fieldset>
+
+        <div class="ingest-actions">
+          <button class="btn primary" type="button" data-ingest-btn disabled>Ejecutar ingesta</button>
+          <span class="ingest-status" data-ingest-status data-state="idle" role="status">inactivo</span>
+        </div>
+
+        <div class="progress" aria-hidden="true"><span data-progress></span></div>
+
+        <ul class="stages" aria-label="Etapas del pipeline">
+          <li data-stage="extract">extract</li>
+          <li data-stage="clean">clean</li>
+          <li data-stage="normalize">normalize</li>
+          <li data-stage="validate">validate</li>
+          <li data-stage="reconcile">reconcile</li>
+          <li data-stage="chunk">chunk</li>
+          <li data-stage="embed">embed</li>
+          <li data-stage="index">index</li>
+        </ul>
+
+        <div class="report" data-report hidden>
+          <h4>report</h4>
+          <div class="report-grid">
+            <div><span>rows</span><strong data-report-rows>0</strong></div>
+            <div><span>chunks</span><strong data-report-chunks>0</strong></div>
+            <div><span>quarantined</span><strong data-report-quarantined>0</strong></div>
+            <div><span>duration</span><strong data-report-duration>0</strong></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card runs-card">
+        <h3>ingest_runs</h3>
+        <p class="hint">Trazabilidad de cada ejecución y su resultado.</p>
+        <div class="runs-table-wrap">
+          <table class="runs">
+            <thead>
+              <tr><th>run_id</th><th>mode</th><th>status</th><th>rows</th><th>chunks</th><th>finished</th></tr>
+            </thead>
+            <tbody data-runs-body>
+              <tr>
+                <td>run_20261223_A01</td><td>replace</td>
+                <td><span class="state ok">COMPLETED</span></td><td>26,648</td><td>36,421</td><td>2026-12-23 18:42</td>
+              </tr>
+              <tr>
+                <td>run_20261222_A00</td><td>append</td>
+                <td><span class="state ok">COMPLETED</span></td><td>3</td><td>148</td><td>2026-12-22 10:15</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script src="shared/mock.js"></script>
+</body>
+</html>

@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Propuesta C · Mesa de Aduanas — RAG de clasificación arancelaria</title>
+<link rel="stylesheet" href="shared/mock.css">
+<style>
+  :root {
+    --bg: #f7f3ea;
+    --surface: #fffdf8;
+    --surface-2: #f4eee2;
+    --border: #ddd2be;
+    --text: #2a241c;
+    --muted: #7a6c58;
+    --accent: #9a3412;
+    --accent-contrast: #fff8f0;
+    --accent-ring: rgba(154, 52, 18, .18);
+    --header-bg: #fffdf8;
+    --header-text: #2a241c;
+    --header-muted: #7a6c58;
+    --header-border: 2px solid #2a241c;
+    --header-pill-border: #cbbca3;
+    --header-pill-bg: #f4eee2;
+    --tabs-bg: #2a241c;
+    --thread-bg: #f4eee2;
+    --answer-bg: #fffdf8;
+    --user-bg: #2a241c;
+    --user-text: #fdf8ee;
+    --ok: #4ade80;
+    --radius: 4px;
+    --shadow: 0 2px 0 rgba(42, 36, 28, .12);
+    --conf-high: #15803d; --conf-high-bg: #e6f3e9;
+    --conf-mid: #946200;  --conf-mid-bg: #fbefcc;
+    --conf-low: #b42318;  --conf-low-bg: #fbe4e0;
+    --font-sans: "Source Serif 4", Georgia, "Times New Roman", serif;
+    --font-display: "Source Serif 4", Georgia, serif;
+    --font-mono: "IBM Plex Mono", Consolas, monospace;
+  }
+  body { font-size: 15.5px; }
+  .app-header { padding: 16px 26px; border-bottom: 2px solid #2a241c; }
+  .brand-mark { border-radius: 3px; background: #2a241c; color: #fffdf8; font-family: Georgia, serif; }
+  .brand-title { font-family: "Source Serif 4", Georgia, serif; font-size: 20px; letter-spacing: -0.015em; }
+  .brand-sub { font-family: "IBM Plex Mono", monospace; font-size: 10.5px; letter-spacing: .06em; text-transform: uppercase; }
+  .tabs { background: #2a241c; border-bottom: 0; padding: 0 26px; gap: 2px; }
+  .tab { font-family: "Source Serif 4", Georgia, serif; font-size: 15px; color: #d8ccb6; padding: 14px 22px; }
+  .tab:hover { color: #fffdf8; }
+  .tab.is-active { color: #fffdf8; background: #9a3412; }
+  .tab.is-active::after { display: none; }
+  .panel { max-width: 1280px; }
+  .section-title { font-family: "Source Serif 4", Georgia, serif; font-size: 24px; font-weight: 700; }
+  .section-sub { font-style: italic; font-size: 13.5px; }
+  .chat-thread { background: #fffdf8; border: 1px solid #ddd2be; }
+  .answer { border: 1px solid #cdbfa8; border-top: 3px solid #2a241c; }
+  .msg.assistant[data-band="high"] .answer { border-top-color: var(--conf-high); }
+  .msg.assistant[data-band="mid"]  .answer { border-top-color: var(--conf-mid); }
+  .msg.assistant[data-band="low"]  .answer { border-top-color: var(--conf-low); }
+  .msg.user .bubble { border-radius: 2px; font-size: 13.5px; }
+  .confidence { border-radius: 3px; }
+  .code { font-size: 26px; }
+  .cost-pane { border: 1px solid #cdbfa8; border-top: 3px solid #9a3412; background: #fffdf8; }
+  .cost-total { font-family: "Source Serif 4", Georgia, serif; font-size: 30px; }
+  .cost-pane h3, .card h3, .section-sub, .block h4 { font-family: "IBM Plex Mono", monospace; }
+  .cost-pane h3, .block h4 { letter-spacing: .1em; }
+  .card { border: 1px solid #cdbfa8; border-top: 3px solid #2a241c; }
+  .btn { border-radius: 3px; font-family: "IBM Plex Mono", monospace; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+  .btn.primary { background: #9a3412; border-color: #9a3412; }
+  .dropzone { border: 1.5px dashed #b9a98d; border-radius: 3px; }
+  .dropzone.is-drag { border-color: #9a3412; }
+  .chip { border-radius: 3px; font-family: "IBM Plex Mono", monospace; font-size: 10.5px; }
+  .state { border-radius: 3px; }
+  .kv dd { font-size: 11.5px; }
+  .path li { border-radius: 3px; }
+  .runs-card { border-top-color: #9a3412; }
+</style>
+</head>
+<body>
+<header class="app-header">
+  <div class="brand">
+    <div class="brand-mark" aria-hidden="true">§</div>
+    <div>
+      <div class="brand-title">Mesa de Aduanas</div>
+      <div class="brand-sub">Clasificación arancelaria · revisión humana · LIGIE 2022</div>
+    </div>
+  </div>
+  <div class="header-status">
+    <span class="pill ok">API en línea</span>
+    <span class="pill">Dataset 2026.12.23.r0001</span>
+    <span class="pill">Caché Redis activa</span>
+  </div>
+</header>
+
+<div class="tabs" role="tablist" aria-label="Secciones principales">
+  <button class="tab is-active" data-tab="helper" id="tab-helper" role="tab" aria-selected="true" aria-controls="panel-helper">Customs Helper</button>
+  <button class="tab" data-tab="admin" id="tab-admin" role="tab" aria-selected="false" aria-controls="panel-admin">Admin Panel</button>
+</div>
+
+<main>
+  <section class="panel" id="panel-helper" data-panel="helper" role="tabpanel" aria-labelledby="tab-helper">
+    <h2 class="section-title">Customs Helper</h2>
+    <p class="section-sub">Describe la mercancía como lo harías en la ventanilla; el sistema propone y tú decides.</p>
+
+    <div class="helper-grid">
+      <div class="chat-pane">
+        <div class="chat-head">
+          <div class="chat-title-row">
+            <span class="chat-title" style="font-family:Georgia,serif;font-style:italic;font-weight:600">Expediente de consulta</span>
+            <button class="btn primary new-chat" type="button" data-new-chat>+ Nuevo chat</button>
+          </div>
+          <div class="demo-chips">
+            <span>Casos:</span>
+            <button class="chip" type="button" data-demo-band="high">Confianza alta (84 %)</button>
+            <button class="chip" type="button" data-demo-band="mid">Media (62 %)</button>
+            <button class="chip" type="button" data-demo-band="low">Baja (38 %)</button>
+          </div>
+        </div>
+
+        <div class="chat-thread" data-chat-thread aria-live="polite" aria-label="Hilo de conversación"></div>
+
+        <form class="composer" data-chat-form autocomplete="off">
+          <input data-chat-input type="text" placeholder="Escribe la descripción de la mercancía…" minlength="15" aria-label="Consulta">
+          <button class="btn primary" type="submit">Consultar</button>
+        </form>
+      </div>
+
+      <aside class="cost-pane" aria-label="Costos y consumo">
+        <h3>Cuenta de la sesión</h3>
+        <div class="cost-total" data-cost-cost>$0.0000</div>
+        <div class="cost-sub">Monto acumulado de consultas</div>
+        <div class="cost-row"><span>Tokens de entrada</span><strong data-cost-tokens-in>0</strong></div>
+        <div class="cost-row"><span>Tokens de salida</span><strong data-cost-tokens-out>0</strong></div>
+        <div class="cost-row"><span>Total de tokens</span><strong data-cost-total-tokens>0</strong></div>
+        <div class="cost-row"><span>Consultas</span><strong data-cost-calls>0</strong></div>
+        <p class="cost-note">Modelo primario deepseek-flash con respaldo gpt-6-luna. Caché exacta y semántica en Redis; los aciertos no consumen tokens.</p>
+      </aside>
+    </div>
+  </section>
+
+  <section class="panel" id="panel-admin" data-panel="admin" role="tabpanel" aria-labelledby="tab-admin" hidden>
+    <h2 class="section-title">Admin Panel</h2>
+    <p class="section-sub">Control del corpus: versión vigente, carga de archivos y ejecución de la ingesta.</p>
+
+    <div class="admin-grid">
+      <div class="card snapshot-card">
+        <h3>Snapshot activo</h3>
+        <p class="hint">Versión del arancel sobre la que responde el asistente.</p>
+        <dl class="kv">
+          <dt>dataset_version</dt><dd>2026.12.23.r0001</dd>
+          <dt>schema_version</dt><dd>2</dd>
+          <dt>effective_as_of</dt><dd>2026-12-23</dd>
+          <dt>Filas</dt><dd>26,648</dd>
+          <dt>Notas nacionales</dt><dd>266</dd>
+          <dt>Requisitos NOM</dt><dd>3,305</dd>
+          <dt>Reglas GIR</dt><dd>indexadas (pp. 848–850)</dd>
+          <dt>Estado</dt><dd><span class="state ok">Activo</span></dd>
+          <dt>SHA-256</dt><dd>39a7c1e0…b4f92d</dd>
+        </dl>
+      </div>
+
+      <div class="card upload-card">
+        <h3>Carga de snapshot o documentos</h3>
+        <p class="hint">DuckDB, CSV, PDF, HTML, DOCX, JSON o TXT · máximo 200 MB.</p>
+
+        <div class="dropzone" data-dropzone tabindex="0" role="button" aria-label="Zona para arrastrar archivos">
+          <span class="dz-icon" aria-hidden="true">↥</span>
+          <p>Arrastra el archivo a esta mesa o elígelo desde tu equipo</p>
+          <div class="dropzone-actions">
+            <button class="btn" type="button" data-browse-btn">Elegir archivo</button>
+            <button class="btn ghost" type="button" data-demo-file>Usar arancel_mx.duckdb (demo)</button>
+          </div>
+          <input type="file" data-file-input hidden multiple accept=".duckdb,.csv,.pdf,.html,.docx,.json,.txt">
+        </div>
+
+        <ul class="file-list" data-file-list aria-label="Archivos seleccionados"></ul>
+
+        <fieldset class="mode-picker">
+          <legend>Modo de ingesta</legend>
+          <label class="mode-option"><input type="radio" name="ingest-mode" value="replace" checked> Reemplazar snapshot <small>(nueva versión)</small></label>
+          <label class="mode-option"><input type="radio" name="ingest-mode" value="append"> Añadir documentos <small>(conserva el snapshot)</small></label>
+        </fieldset>
+
+        <div class="ingest-actions">
+          <button class="btn primary" type="button" data-ingest-btn disabled>Iniciar ingesta</button>
+          <span class="ingest-status" data-ingest-status data-state="idle" role="status">Sin ejecución</span>
+        </div>
+
+        <div class="progress" aria-hidden="true"><span data-progress></span></div>
+
+        <ul class="stages" aria-label="Etapas del pipeline">
+          <li data-stage="extract">extract</li>
+          <li data-stage="clean">clean</li>
+          <li data-stage="normalize">normalize</li>
+          <li data-stage="validate">validate</li>
+          <li data-stage="reconcile">reconcile</li>
+          <li data-stage="chunk">chunk</li>
+          <li data-stage="embed">embed</li>
+          <li data-stage="index">index</li>
+        </ul>
+
+        <div class="report" data-report hidden>
+          <h4>Reporte</h4>
+          <div class="report-grid">
+            <div><span>Filas</span><strong data-report-rows>0</strong></div>
+            <div><span>Chunks</span><strong data-report-chunks>0</strong></div>
+            <div><span>Cuarentena</span><strong data-report-quarantined>0</strong></div>
+            <div><span>Duración</span><strong data-report-duration>0</strong></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card runs-card">
+        <h3>Historial de ingestas</h3>
+        <p class="hint">Cada ejecución conserva su snapshot y su reporte.</p>
+        <div class="runs-table-wrap">
+          <table class="runs">
+            <thead>
+              <tr><th>Run</th><th>Modo</th><th>Estado</th><th>Filas</th><th>Chunks</th><th>Fecha</th></tr>
+            </thead>
+            <tbody data-runs-body>
+              <tr>
+                <td>run_20261223_A01</td><td>Reemplazar snapshot</td>
+                <td><span class="state ok">Completada</span></td><td>26,648</td><td>36,421</td><td>23 dic 2026, 18:42</td>
+              </tr>
+              <tr>
+                <td>run_20261222_A00</td><td>Añadir documentos</td>
+                <td><span class="state ok">Completada</span></td><td>3</td><td>148</td><td>22 dic 2026, 10:15</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script src="shared/mock.js"></script>
+</body>
+</html>

@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Propuestas UI · RAG de clasificación arancelaria</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    font-family: "Inter", "Segoe UI", system-ui, sans-serif;
+    background: #0d1220;
+    color: #e8edf6;
+    line-height: 1.5;
+    padding: 32px 28px 60px;
+  }
+  .wrap { max-width: 1380px; margin: 0 auto; }
+  header h1 { margin: 0 0 6px; font-size: 26px; letter-spacing: -0.02em; }
+  header p { margin: 0 0 8px; color: #9aa8bd; max-width: 90ch; font-size: 14px; }
+  .legend { display: flex; gap: 14px; flex-wrap: wrap; margin: 14px 0 26px; font-size: 12.5px; }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; border-radius: 999px; border: 1px solid currentColor; font-weight: 700; }
+  .l-high { color: #4ade80; background: rgba(74,222,128,.1); }
+  .l-mid { color: #facc15; background: rgba(250,204,21,.1); }
+  .l-low { color: #f87171; background: rgba(248,113,113,.12); }
+
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(390px, 1fr)); gap: 22px; }
+  .card {
+    background: #141b2c;
+    border: 1px solid #243049;
+    border-radius: 14px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+  .thumb {
+    position: relative;
+    height: 268px;
+    overflow: hidden;
+    background: #0b1120;
+    border-bottom: 1px solid #243049;
+  }
+  .thumb iframe {
+    width: 1280px;
+    height: 900px;
+    border: 0;
+    transform-origin: 0 0;
+    transform: scale(0.33);
+    pointer-events: none;
+    display: block;
+  }
+  .thumb::after {
+    content: "";
+    position: absolute; inset: 0;
+    background: linear-gradient(180deg, transparent 55%, rgba(20, 27, 44, .92));
+    pointer-events: none;
+  }
+  .badge {
+    position: absolute;
+    top: 12px; left: 12px;
+    z-index: 2;
+    background: #0d1220;
+    border: 1px solid #3b4b6b;
+    color: #c9d6ea;
+    border-radius: 8px;
+    padding: 4px 10px;
+    font-weight: 800;
+    font-size: 12px;
+    letter-spacing: .04em;
+  }
+  .body { padding: 16px 18px 18px; display: flex; flex-direction: column; gap: 10px; flex: 1; }
+  .body h2 { margin: 0; font-size: 17px; letter-spacing: -0.01em; }
+  .body .tagline { margin: 0; color: #9aa8bd; font-size: 13px; }
+  .traits { margin: 0; padding-left: 18px; color: #bcc9db; font-size: 12.5px; display: grid; gap: 3px; }
+  .traits strong { color: #e8edf6; }
+  .actions { margin-top: auto; padding-top: 6px; display: flex; gap: 8px; flex-wrap: wrap; }
+  .open {
+    display: inline-block;
+    text-decoration: none;
+    background: #3b82f6;
+    color: #fff;
+    font-weight: 700;
+    font-size: 13px;
+    padding: 9px 16px;
+    border-radius: 9px;
+  }
+  .open:hover { filter: brightness(1.08); }
+  .open.alt { background: transparent; border: 1px solid #3b4b6b; color: #c9d6ea; }
+  .note {
+    margin-top: 30px;
+    background: #141b2c;
+    border: 1px solid #243049;
+    border-radius: 14px;
+    padding: 18px 20px;
+    font-size: 13px;
+    color: #bcc9db;
+  }
+  .note h3 { margin: 0 0 8px; font-size: 14px; color: #e8edf6; }
+  .note ul { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
+  .note code { background: #0b1120; padding: 1px 6px; border-radius: 5px; font-size: 12px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Propuestas de UI · RAG de clasificación arancelaria (RGFR)</h1>
+    <p>Cinco direcciones visuales para la nueva UI web (JS) con dos pestañas: <strong>Customs Helper</strong> (chat de consultas, costos y resultado con confianza) y <strong>Admin Panel</strong> (snapshot activo, carga de archivos, ejecución de ingesta e historial). Todos los mockups son funcionales: haz clic en las pestañas, prueba los botones de ejemplo y simula una ingesta.</p>
+    <div class="legend" aria-label="Bandas de confianza">
+      <span class="l-high">Verde · confianza alta · ≥ 75 %</span>
+      <span class="l-mid">Amarillo · confianza media · 50–74 %</span>
+      <span class="l-low">Rojo + ⚠ intermitente · confianza baja · &lt; 50 %</span>
+    </div>
+  </header>
+
+  <div class="grid">
+    <article class="card">
+      <div class="thumb"><span class="badge">A</span><iframe src="01-aduana-clara.html" loading="lazy" title="Vista previa propuesta A"></iframe></div>
+      <div class="body">
+        <h2>A · Aduana Clara</h2>
+        <p class="tagline">Institucional, luminoso y de confianza pública. Es la opción más sobria y familiar para un usuario de comercio exterior.</p>
+        <ul class="traits">
+          <li><strong>Paleta:</strong> azul marino + blanco, acento azul real.</li>
+          <li><strong>Layout:</strong> header con estado, pestañas horizontales, chat + panel de costos lateral.</li>
+          <li><strong>Confianza:</strong> píldora de color y borde lateral en la tarjeta de respuesta.</li>
+        </ul>
+        <div class="actions">
+          <a class="open" href="01-aduana-clara.html" target="_blank" rel="noopener">Abrir propuesta A →</a>
+        </div>
+      </div>
+    </article>
+
+    <article class="card">
+      <div class="thumb"><span class="badge">B</span><iframe src="02-operador-nocturno.html" loading="lazy" title="Vista previa propuesta B"></iframe></div>
+      <div class="body">
+        <h2>B · Operador Nocturno</h2>
+        <p class="tagline">Modo oscuro técnico para uso intensivo en escritorio. Ideal para operadores que pasan horas revisando clasificaciones.</p>
+        <ul class="traits">
+          <li><strong>Paleta:</strong> azul noche profundo, cian como acento, tipografía mono en etiquetas.</li>
+          <li><strong>Layout:</strong> pestañas tipo consola, tarjetas con borde luminoso según la banda de confianza.</li>
+          <li><strong>Confianza:</strong> alto contraste en oscuro; el amarillo y el rojo son muy visibles.</li>
+        </ul>
+        <div class="actions">
+          <a class="open" href="02-operador-nocturno.html" target="_blank" rel="noopener">Abrir propuesta B →</a>
+        </div>
+      </div>
+    </article>
+
+    <article class="card">
+      <div class="thumb"><span class="badge">C</span><iframe src="03-mesa-de-aduanas.html" loading="lazy" title="Vista previa propuesta C"></iframe></div>
+      <div class="body">
+        <h2>C · Mesa de Aduanas</h2>
+        <p class="tagline">Editorial y documental, inspirado en expedientes y papel oficial. Serio sin sonar a software genérico.</p>
+        <ul class="traits">
+          <li><strong>Paleta:</strong> papel crema, tinta sepia y acento terracota.</li>
+          <li><strong>Layout:</strong> pestañas como lomo de expediente, serif para títulos, mono para datos técnicos.</li>
+          <li><strong>Confianza:</strong> borde superior de la tarjeta coloreado por banda y píldora de confianza.</li>
+        </ul>
+        <div class="actions">
+          <a class="open" href="03-mesa-de-aduanas.html" target="_blank" rel="noopener">Abrir propuesta C →</a>
+        </div>
+      </div>
+    </article>
+
+    <article class="card">
+      <div class="thumb"><span class="badge">D</span><iframe src="04-consola-dual.html" loading="lazy" title="Vista previa propuesta D"></iframe></div>
+      <div class="body">
+        <h2>D · Consola Dual</h2>
+        <p class="tagline">Navegación lateral fija con dos áreas claramente separadas. Escala bien si en el futuro se agregan más secciones.</p>
+        <ul class="traits">
+          <li><strong>Paleta:</strong> gris claro + verde petróleo, riel oscuro de navegación.</li>
+          <li><strong>Layout:</strong> riel lateral como pestañas (Customs Helper / Admin Panel) y contenido a la derecha.</li>
+          <li><strong>Confianza:</strong> píldora compacta + panel de costos más estrecho, más espacio para el chat.</li>
+        </ul>
+        <div class="actions">
+          <a class="open" href="04-consola-dual.html" target="_blank" rel="noopener">Abrir propuesta D →</a>
+        </div>
+      </div>
+    </article>
+
+    <article class="card">
+      <div class="thumb"><span class="badge">E</span><iframe src="05-estacion-clasificacion.html" loading="lazy" title="Vista previa propuesta E"></iframe></div>
+      <div class="body">
+        <h2>E · Estación de Clasificación</h2>
+        <p class="tagline">Moderno, aireado y amigable, con tarjetas flotantes y acento violeta. La opción más contemporánea.</p>
+        <ul class="traits">
+          <li><strong>Paleta:</strong> lavanda suave, blanco translúcido, acento violeta.</li>
+          <li><strong>Layout:</strong> barra superior esmerilada con pestañas segmentadas tipo píldora.</li>
+          <li><strong>Confianza:</strong> píldora grande con porcentaje destacado; advertencia roja parpadeante en baja.</li>
+        </ul>
+        <div class="actions">
+          <a class="open" href="05-estacion-clasificacion.html" target="_blank" rel="noopener">Abrir propuesta E →</a>
+        </div>
+      </div>
+    </article>
+  </div>
+
+  <div class="note">
+    <h3>Comportamiento común a las cinco propuestas (funcional en cada mockup)</h3>
+    <ul>
+      <li><strong>Pestañas:</strong> Customs Helper y Admin Panel, navegables con clic y con flechas del teclado (patrón ARIA tablist).</li>
+      <li><strong>Customs Helper:</strong> hilo de chat con respuestas simuladas; botón <strong>+ Nuevo chat</strong>; botones de ejemplo para confianza alta (84 %), media (62 %) y baja (38 %); tarjeta con código, ruta arancelaria, contribuciones, candidatos, justificación, citaciones, NOM y disclaimer; panel de costos (USD, tokens por dirección, consultas) que se acumula con cada respuesta.</li>
+      <li><strong>Consultas previas en el mismo chat:</strong> la consulta más reciente se muestra expandida; las anteriores quedan en un desplegable cerrado con chip de confianza a la izquierda (verde/amarillo/rojo), título «Clasificación · &lt;tema&gt;» y la descripción del resultado a la derecha. Al abrir el desplegable se ve la tarjeta completa.</li>
+      <li><strong>Persistencia (solo mockup):</strong> las conversaciones se guardan en <code>localStorage</code> del navegador para que «+ Nuevo chat» y las consultas sobrevivan a recargar la página. En producción deberán guardarse en el servidor (tablas de conversaciones/mensajes).</li>
+      <li><strong>Admin Panel:</strong> snapshot activo, zona de carga con selección de archivos real o demo, modo Reemplazar/Añadir, ejecución simulada del pipeline con 8 etapas, barra de progreso, reporte y nueva fila en el historial.</li>
+      <li><strong>Regla de confianza:</strong> <code>score ≥ 75</code> verde; <code>50 ≤ score &lt; 75</code> amarillo; <code>score &lt; 50</code> rojo con icono ⚠ parpadeante (respeta <code>prefers-reduced-motion</code>). Expuesta como <code>window.RAGMock.bandFor(score)</code> en <code>shared/mock.js</code>.</li>
+      <li><strong>Nota:</strong> el chat está en español y los datos técnicos conservan su nombre original (dataset_version, tokens_in, etc.). Las respuestas son simuladas; no llaman a ninguna API.</li>
+    </ul>
+  </div>
+</div>
+</body>
+</html>

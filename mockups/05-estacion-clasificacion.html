@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Propuesta E · Estación de Clasificación — RAG de clasificación arancelaria</title>
+<link rel="stylesheet" href="shared/mock.css">
+<style>
+  :root {
+    --bg: #f4f2fb;
+    --surface: #ffffff;
+    --surface-2: #f8f6fd;
+    --border: #e4dff5;
+    --text: #1e1a33;
+    --muted: #6f6889;
+    --accent: #6d28d9;
+    --accent-contrast: #ffffff;
+    --accent-ring: rgba(109, 40, 217, .18);
+    --header-bg: rgba(255, 255, 255, .82);
+    --header-text: #1e1a33;
+    --header-muted: #6f6889;
+    --header-border: 1px solid rgba(228, 223, 245, .9);
+    --header-pill-border: #e4dff5;
+    --header-pill-bg: #f8f6fd;
+    --tabs-bg: transparent;
+    --thread-bg: transparent;
+    --answer-bg: #ffffff;
+    --user-bg: #6d28d9;
+    --user-text: #ffffff;
+    --ok: #34d399;
+    --radius: 18px;
+    --shadow: 0 10px 30px -12px rgba(64, 42, 135, .22);
+    --conf-high: #0f7a44; --conf-high-bg: #e3f7eb;
+    --conf-mid: #8a5a00;  --conf-mid-bg: #fdf3cc;
+    --conf-low: #c02419;  --conf-low-bg: #fdebe9;
+    --font-sans: "Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif;
+    --font-display: "Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif;
+    --font-mono: "JetBrains Mono", Consolas, monospace;
+  }
+  body {
+    background:
+      radial-gradient(1100px 500px at 15% -10%, #e6ddff 0%, transparent 60%),
+      radial-gradient(900px 450px at 100% 0%, #d9f2ff 0%, transparent 55%),
+      var(--bg);
+    background-attachment: fixed;
+  }
+
+  /* Frosted sticky top bar with centered segmented tabs */
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    background: var(--header-bg);
+    border-bottom: 1px solid var(--border);
+  }
+  .topbar .app-header { border-bottom: 0; padding: 12px 24px 6px; background: transparent; max-width: 1240px; margin: 0 auto; }
+  .topbar .tabs {
+    justify-content: center;
+    border-bottom: 0;
+    padding: 4px 12px 12px;
+    background: transparent;
+  }
+  .topbar .tab {
+    border: 1px solid transparent;
+    border-radius: 999px;
+    padding: 9px 20px;
+    font-size: 13.5px;
+    color: var(--muted);
+  }
+  .topbar .tab.is-active {
+    background: #1e1a33;
+    color: #ffffff;
+    box-shadow: 0 6px 16px -6px rgba(30, 26, 51, .5);
+  }
+  .topbar .tab.is-active::after { display: none; }
+  .topbar .tab.is-active .tab-num { color: #c4b5fd; opacity: 1; }
+
+  .panel { max-width: 1240px; padding-top: 26px; }
+  .section-title { font-size: 24px; letter-spacing: -0.025em; }
+  .section-sub { font-size: 13.5px; }
+
+  /* Chat as floating glass cards, no hard container border */
+  .chat-thread {
+    background: rgba(255, 255, 255, .55);
+    border: 1px solid rgba(228, 223, 245, .9);
+    border-radius: 22px;
+    padding: 20px;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .8);
+  }
+  .answer { border-radius: 16px; border: 1px solid var(--border); box-shadow: var(--shadow); padding: 18px; }
+  .msg.user .bubble { border-radius: 16px 16px 4px 16px; padding: 11px 16px; }
+  .msg.assistant[data-band="high"] .answer { border-color: #bfe8cf; }
+  .msg.assistant[data-band="mid"]  .answer { border-color: #f0df9c; }
+  .msg.assistant[data-band="low"]  .answer { border-color: #f3c0bb; }
+  .code { font-size: 26px; letter-spacing: -0.03em; }
+  .confidence { border-radius: 12px; padding: 7px 12px; }
+  .conf-value { font-size: 22px; }
+  .block { background: var(--surface-2); border-color: var(--border); border-radius: 12px; }
+  .path li { border-radius: 999px; padding: 4px 10px; background: var(--surface-2); }
+  .composer input { border-radius: 999px; padding: 13px 18px; }
+  .composer .btn { border-radius: 999px; padding: 12px 22px; }
+
+  .cost-pane { border-radius: 18px; border: 1px solid var(--border); background: rgba(255,255,255,.85); box-shadow: var(--shadow); padding: 18px; }
+  .cost-total { font-size: 30px; letter-spacing: -0.03em; }
+  .cost-pane h3 { font-size: 10.5px; }
+
+  .card { border-radius: 18px; border: 1px solid var(--border); box-shadow: var(--shadow); padding: 20px; }
+  .dropzone { border-radius: 14px; background: rgba(248, 246, 253, .8); }
+  .chip { border-radius: 999px; background: rgba(255,255,255,.7); }
+  .btn { border-radius: 999px; padding: 10px 16px; }
+  .state { border-radius: 999px; }
+  .file-list li { border-radius: 12px; }
+  .stages li { border-radius: 999px; }
+  .report { border-radius: 14px; }
+  .runs th, .runs td { padding: 10px 12px; }
+
+  @media (max-width: 980px) {
+    .topbar .tabs { justify-content: flex-start; overflow-x: auto; }
+  }
+  @media (max-width: 680px) {
+    .topbar .app-header { padding: 10px 14px 4px; }
+    .topbar .tabs { padding: 4px 10px 10px; }
+    .section-title { font-size: 20px; }
+  }
+</style>
+</head>
+<body>
+<div class="topbar">
+  <header class="app-header">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">RG</div>
+      <div>
+        <div class="brand-title">Estación de Clasificación</div>
+        <div class="brand-sub">RGFR · apoyo a la revisión humana · LIGIE 2022</div>
+      </div>
+    </div>
+    <div class="header-status">
+      <span class="pill ok">API v1 en línea</span>
+      <span class="pill">dataset 2026.12.23.r0001</span>
+    </div>
+  </header>
+
+  <div class="tabs" role="tablist" aria-label="Secciones principales">
+    <button class="tab is-active" data-tab="helper" id="tab-helper" role="tab" aria-selected="true" aria-controls="panel-helper">
+      <span class="tab-num">✦</span>Customs Helper
+    </button>
+    <button class="tab" data-tab="admin" id="tab-admin" role="tab" aria-selected="false" aria-controls="panel-admin">
+      <span class="tab-num">✦</span>Admin Panel
+    </button>
+  </div>
+</div>
+
+<main>
+  <section class="panel" id="panel-helper" data-panel="helper" role="tabpanel" aria-labelledby="tab-helper">
+    <h2 class="section-title">Customs Helper</h2>
+    <p class="section-sub">Pregunta en lenguaje natural; revisa la confianza, la evidencia y decide tú.</p>
+
+    <div class="helper-grid">
+      <div class="chat-pane">
+        <div class="chat-head">
+          <div class="chat-title-row">
+            <span class="chat-title">Conversación</span>
+            <button class="btn primary new-chat" type="button" data-new-chat>+ Nuevo chat</button>
+          </div>
+          <div class="demo-chips">
+            <span>Probar ejemplo:</span>
+            <button class="chip" type="button" data-demo-band="high">Alta 84 %</button>
+            <button class="chip" type="button" data-demo-band="mid">Media 62 %</button>
+            <button class="chip" type="button" data-demo-band="low">Baja 38 %</button>
+          </div>
+        </div>
+
+        <div class="chat-thread" data-chat-thread aria-live="polite" aria-label="Hilo de conversación"></div>
+
+        <form class="composer" data-chat-form autocomplete="off">
+          <input data-chat-input type="text" placeholder="Describe la mercancía que quieres clasificar…" minlength="15" aria-label="Consulta">
+          <button class="btn primary" type="submit">Consultar</button>
+        </form>
+      </div>
+
+      <aside class="cost-pane" aria-label="Costos y consumo">
+        <h3>Costos de la sesión</h3>
+        <div class="cost-total" data-cost-cost>$0.0000</div>
+        <div class="cost-sub">USD acumulados en esta sesión</div>
+        <div class="cost-row"><span>Tokens entrada</span><strong data-cost-tokens-in>0</strong></div>
+        <div class="cost-row"><span>Tokens salida</span><strong data-cost-tokens-out>0</strong></div>
+        <div class="cost-row"><span>Tokens totales</span><strong data-cost-total-tokens>0</strong></div>
+        <div class="cost-row"><span>Consultas</span><strong data-cost-calls>0</strong></div>
+        <p class="cost-note">deepseek-flash primario, gpt-6-luna de respaldo · caché exacta y semántica en Redis.</p>
+      </aside>
+    </div>
+  </section>
+
+  <section class="panel" id="panel-admin" data-panel="admin" role="tabpanel" aria-labelledby="tab-admin" hidden>
+    <h2 class="section-title">Admin Panel</h2>
+    <p class="section-sub">Gestiona el snapshot activo, carga archivos y lanza la ingesta.</p>
+
+    <div class="admin-grid">
+      <div class="card snapshot-card">
+        <h3>Snapshot activo</h3>
+        <p class="hint">Versión del arancel indexada en el corpus.</p>
+        <dl class="kv">
+          <dt>dataset_version</dt><dd>2026.12.23.r0001</dd>
+          <dt>schema_version</dt><dd>2</dd>
+          <dt>effective_as_of</dt><dd>2026-12-23</dd>
+          <dt>Filas</dt><dd>26,648</dd>
+          <dt>Notas nacionales</dt><dd>266</dd>
+          <dt>Requisitos NOM</dt><dd>3,305</dd>
+          <dt>Reglas GIR</dt><dd>indexadas (pp. 848–850)</dd>
+          <dt>Estado</dt><dd><span class="state ok">Activo</span></dd>
+          <dt>SHA-256</dt><dd>39a7c1e0…b4f92d</dd>
+        </dl>
+      </div>
+
+      <div class="card upload-card">
+        <h3>Cargar snapshot o documentos</h3>
+        <p class="hint">DuckDB, CSV, PDF, HTML, DOCX, JSON o TXT · máximo 200 MB por archivo.</p>
+
+        <div class="dropzone" data-dropzone tabindex="0" role="button" aria-label="Zona para arrastrar archivos">
+          <span class="dz-icon" aria-hidden="true">☁</span>
+          <p>Arrastra tus archivos aquí o elígelos desde tu equipo</p>
+          <div class="dropzone-actions">
+            <button class="btn" type="button" data-browse-btn>Elegir archivo</button>
+            <button class="btn ghost" type="button" data-demo-file>Usar arancel_mx.duckdb (demo)</button>
+          </div>
+          <input type="file" data-file-input hidden multiple accept=".duckdb,.csv,.pdf,.html,.docx,.json,.txt">
+        </div>
+
+        <ul class="file-list" data-file-list aria-label="Archivos seleccionados"></ul>
+
+        <fieldset class="mode-picker">
+          <legend>Modo de ingesta</legend>
+          <label class="mode-option"><input type="radio" name="ingest-mode" value="replace" checked> Reemplazar snapshot <small>(nueva versión)</small></label>
+          <label class="mode-option"><input type="radio" name="ingest-mode" value="append"> Añadir documentos <small>(conserva el snapshot)</small></label>
+        </fieldset>
+
+        <div class="ingest-actions">
+          <button class="btn primary" type="button" data-ingest-btn disabled>Iniciar ingesta</button>
+          <span class="ingest-status" data-ingest-status data-state="idle" role="status">Sin ejecución</span>
+        </div>
+
+        <div class="progress" aria-hidden="true"><span data-progress></span></div>
+
+        <ul class="stages" aria-label="Etapas del pipeline">
+          <li data-stage="extract">extract</li>
+          <li data-stage="clean">clean</li>
+          <li data-stage="normalize">normalize</li>
+          <li data-stage="validate">validate</li>
+          <li data-stage="reconcile">reconcile</li>
+          <li data-stage="chunk">chunk</li>
+          <li data-stage="embed">embed</li>
+          <li data-stage="index">index</li>
+        </ul>
+
+        <div class="report" data-report hidden>
+          <h4>Reporte de la ingesta</h4>
+          <div class="report-grid">
+            <div><span>Filas</span><strong data-report-rows>0</strong></div>
+            <div><span>Chunks</span><strong data-report-chunks>0</strong></div>
+            <div><span>Cuarentena</span><strong data-report-quarantined>0</strong></div>
+            <div><span>Duración</span><strong data-report-duration>0</strong></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card runs-card">
+        <h3>Historial de ingestas</h3>
+        <p class="hint">Cada ejecución conserva su snapshot y reporte.</p>
+        <div class="runs-table-wrap">
+          <table class="runs">
+            <thead>
+              <tr><th>Run</th><th>Modo</th><th>Estado</th><th>Filas</th><th>Chunks</th><th>Fecha</th></tr>
+            </thead>
+            <tbody data-runs-body>
+              <tr>
+                <td>run_20261223_A01</td><td>Reemplazar snapshot</td>
+                <td><span class="state ok">Completada</span></td><td>26,648</td><td>36,421</td><td>23 dic 2026, 18:42</td>
+              </tr>
+              <tr>
+                <td>run_20261222_A00</td><td>Añadir documentos</td>
+                <td><span class="state ok">Completada</span></td><td>3</td><td>148</td><td>22 dic 2026, 10:15</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script src="shared/mock.js"></script>
+</body>
+</html>
