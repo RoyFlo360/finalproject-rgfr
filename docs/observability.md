@@ -2,10 +2,14 @@
 
 Structured logs, per-request trace events, error capture and metrics. The
 stack is the same as the legacy project: **structlog + Pydantic Logfire**, no
-dedicated error-tracking vendor. Implemented today: the structlog configuration
-(`src/customs_rag/observability/logging.py`) and the correlation middleware
-that binds `request_id` and `trace_id` to the structlog contextvars. The rest
-is PLANNED — not yet implemented.
+dedicated error-tracking vendor. Implemented: the structlog configuration
+(`src/customs_rag/observability/logging.py`), the correlation middleware that
+binds `request_id` and `trace_id` to the structlog contextvars, `events.emit`
+(`src/customs_rag/observability/events.py`), the `TraceSink` adapters
+(`src/customs_rag/observability/trace_sink.py`: `NoopTraceSink`,
+`FakeTraceSink`, `PostgresTraceSink`) and the `trace_events` table written by
+`POST /v1/classify` (migration `0003_conversations`). Logfire export, the
+metrics and the usage ledger are PLANNED — not yet implemented.
 
 ## Structured logging
 
@@ -22,7 +26,7 @@ at import):
 `trace_id` (`tr_` + 16 hex), stores them on `request.state`, binds them to the
 contextvars and echoes them as `X-Request-Id` and `X-Trace-Id`.
 
-## Events (PLANNED)
+## Events
 
 - `emit(stage, **fields)` emits a structlog event (`stage_done` on success,
   `error` on failure) and records it through the `TraceSink`.
@@ -37,9 +41,9 @@ contextvars and echoes them as `X-Request-Id` and `X-Trace-Id`.
 ## Trace events
 
 The `TraceSink` protocol (`src/customs_rag/classification/ports.py`) is
-`record(trace_id, request_id, stage, data)`. Two adapters: a Postgres sink
-writing `trace_events` rows and a no-op sink for tests and conversations.
-A list-backed fake is the default test double.
+`record(trace_id, request_id, stage, data)`. Adapters in
+`src/customs_rag/observability/trace_sink.py`: a Postgres sink writing
+`trace_events` rows, a no-op sink, and a list-backed fake for tests.
 
 ### Classification stages
 
@@ -56,7 +60,8 @@ One `trace_events` row per stage, in this order:
 
 The same stage names appear in `trace.stages_ms` of the response; `trace_id`
 and `request_id` link the response, the rows and the logs. `GET /v1/trace/{trace_id}`
-returns the rows ordered by time (404 when unknown).
+returns the rows ordered by time (404 when unknown). It reads `trace_events`
+directly, so a refused request (422, no `request_log` row) is still traceable.
 
 ### Ingest stages
 
@@ -83,14 +88,14 @@ The chat tables store `query_text` in Postgres because the chat must replay;
 that is a database record, not a log, and it is still redacted before Logfire
 export.
 
-## Logfire export (PLANNED)
+## Logfire export (PLANNED — not yet implemented)
 
 - Pydantic Logfire receives trace events and exception spans.
 - Query text is redacted before export: only hashes, counts and shapes leave
   the process.
 - Logfire export is off when no token is configured.
 
-## Metrics (PLANNED)
+## Metrics (PLANNED — not yet implemented)
 
 Computed from `trace_events`, `ingest_runs` and evals; no Prometheus:
 
@@ -102,17 +107,22 @@ Computed from `trace_events`, `ingest_runs` and evals; no Prometheus:
 - token and cost totals per request from the usage ledger;
 - off-topic refusal precision and false-positive rate from the evals.
 
-## Usage ledger (PLANNED)
+## Usage ledger (PLANNED — not yet implemented)
 
 Per request: `tokens_in`, `tokens_out`, `cache_hit`, `model`, `cost_usd`
 (prices from settings, rounded to 6 decimals), echoed in the response
 `generation` block and stored with the message answer. The scope-gate call is
-booked under event `scope_gate`.
+booked under event `scope_gate`. The `generation` cost fields are already stored
+on messages; a separate ledger table is not implemented.
 
 ## What exists today
 
 - `src/customs_rag/observability/logging.py` — `configure_logging`.
+- `src/customs_rag/observability/events.py` — `emit`.
+- `src/customs_rag/observability/trace_sink.py` — `NoopTraceSink`,
+  `FakeTraceSink`, `PostgresTraceSink`.
 - `CorrelationMiddleware` in `src/customs_rag/api/main.py` — ids, contextvars,
   echoed headers.
-- PLANNED — not yet implemented: `events.emit`, `TraceSink` adapters, the
-  `trace_events` table, Logfire integration, the usage ledger and the metrics.
+- `trace_events` and `request_log` tables (migration `0003_conversations`),
+  populated by `ClassificationService`; `GET /v1/trace/{trace_id}` reads them.
+- PLANNED — not yet implemented: Logfire integration, the metrics.

@@ -1,13 +1,14 @@
 # Data flows
 
-How data moves through the system. Planned flows are marked
-"PLANNED — not yet implemented"; the only implemented flows are the two health
-probes and the correlation middleware described in `docs/architecture.md`.
+How data moves through the system. All flows below are implemented; the only
+parts still pending are noted inline (Logfire export, the Redis cache, review
+feedback into the golden set).
 
 ## 1. Ingestion flow
 
-Entry points (PLANNED): `POST /v1/ingest` with multipart files and a `mode`
-form field (`replace` or `append`), and the optional startup task when
+Entry points: `POST /v1/ingest` with multipart files and a `mode`
+form field (`replace` or `append`), `scripts/ingest_snapshot.py` on the command
+line, and the optional startup task when
 `AUTO_INGEST_ON_START=true` (runs the snapshot in `SNAPSHOT_PATH` only when no
 active snapshot exists). One `IngestionService` executes the stages below.
 Each stage records `{stage, ok, count_in, count_out, duration_ms}` on the run.
@@ -170,7 +171,8 @@ POST /v1/conversations/{id}/messages          -> PostMessageResponse {user_messa
 6. Cost totals in the UI are computed from stored messages' `generation` fields
    (`tokens_in`, `tokens_out`, `cost_usd`).
 
-PLANNED — not yet implemented (spec 005).
+The chat flow is implemented (spec 005; `src/customs_rag/api/routers/conversations.py`,
+`PostgresClassificationRepository`).
 
 ## 4. Review and trace flows
 
@@ -184,7 +186,9 @@ PLANNED — not yet implemented (spec 005).
   404 when unknown.
 - `GET /v1/snapshot` returns the active snapshot summary; 404 when none.
 
-PLANNED — not yet implemented (spec 005).
+Implemented (spec 005). `get_trace` reads `trace_events` directly, so a refused
+request (no `request_log` row) is still traceable. Feeding review decisions back
+into the golden set is PLANNED — not yet implemented.
 
 ## 5. Degradation matrix
 
@@ -214,6 +218,5 @@ When the Docker stack starts with `AUTO_INGEST_ON_START=true`, the app spawns
 an in-process background task on startup that runs the snapshot in
 `SNAPSHOT_PATH` (the DuckDB file) when the directory exists and there is no
 active snapshot. Failures are logged and never crash startup.
-`AUTO_INGEST_ON_START` defaults to `false`.
-
-PLANNED — not yet implemented.
+`AUTO_INGEST_ON_START` defaults to `false`. Implemented in the `lifespan` in
+`src/customs_rag/api/main.py` (`_auto_ingest`).

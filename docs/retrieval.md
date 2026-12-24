@@ -1,9 +1,11 @@
 # Retrieval
 
 How the system turns a normalized query (and optional reformulation variants)
-into ranked evidence chunks from the Postgres corpus. Everything here is
-PLANNED — not yet implemented; the port contract is implemented in
-`src/customs_rag/retrieval/ports.py`.
+into ranked evidence chunks from the Postgres corpus. Implemented in
+`src/customs_rag/retrieval/` (`ports.py`, `service.py`, `fusion.py`,
+`rerank.py`, `fakes.py`,
+`src/customs_rag/retrieval/adapters/postgres_searcher.py`); curated threshold
+tuning with evals is still open.
 
 ## Contract
 
@@ -69,18 +71,29 @@ LIMIT %s
 ### Lexical search SQL semantics
 
 ```sql
-SELECT ..., ts_rank_cd(content_tsv, q) AS score
-FROM chunks, websearch_to_tsquery('spanish', %s) q
-WHERE content_tsv @@ q
-  [AND metadata @> %s]
-ORDER BY score DESC
-LIMIT %s
+WITH lex AS (
+  SELECT to_tsquery('spanish',
+                     array_to_string(tsvector_to_array(to_tsvector('spanish', :q)), ' | ')) AS query
+)
+SELECT ..., ts_rank_cd(c.content_tsv, lex.query) AS score
+FROM chunks c JOIN documents d ON d.id = c.document_id, lex
+WHERE c.content_tsv @@ lex.query
+  AND d.snapshot_id = :active_snapshot_id
+  [AND c.metadata @> :filters]
+ORDER BY score DESC, c.id ASC
+LIMIT :limit
 ```
 
 - `content_tsv` is a generated column:
   `to_tsvector('spanish', coalesce(text,''))`, GIN-indexed.
-- `websearch_to_tsquery('spanish', ...)` handles user text safely (no SQL or
-  tsquery operator injection).
+- The query text is split into its Spanish lexemes (`to_tsvector('spanish', :q)`
+  → `tsvector_to_array`) and OR-ed with ` | ` into a `to_tsquery`. It is **OR**,
+  not AND: `websearch_to_tsquery` ANDed every term, so a natural-language query
+  ("leche en polvo descremada para importar") matched zero chunks. With OR,
+  chunks that share more lexemes rank higher through `ts_rank_cd`.
+- The tsquery is built by Postgres from a bound parameter, not by string
+  interpolation, so there is no tsquery operator injection from user text.
+- The search only covers the active snapshot's chunks (join on `documents.snapshot_id`).
 
 ## Reciprocal rank fusion
 
@@ -158,10 +171,12 @@ way rate questions are answered from the corpus.
 - `FakeSearcher(vector_hits, lexical_hits, rate_hits)` returns scripted
   `ScoredChunk` lists and records call arguments.
 - `FakeReranker(reverse=False)` deterministic.
-- No-op reranker is the default in hermetic tests.
+- No-op reranker is the default in hermetic tests (`RERANK_ENABLED=false`).
 
 ## What exists today
 
-PLANNED — not yet implemented: the retrieval service, RRF fusion, rerank
-factory, Postgres searcher adapter and fakes. Implemented: the port and data
-contracts in `src/customs_rag/retrieval/ports.py`.
+Implemented (spec 003): `RetrievalService`, `rrf_fuse`, the rerank factory
+(`CrossEncoderReranker`, `NoopReranker`, `build_reranker`), the
+`PostgresChunkSearcher` adapter and the fakes. Verified with 498 hermetic tests,
+5 `@postgres` tests, and the no-LLM e2e (`scripts/e2e_no_llm.py`: 22 checks
+passed, `04021001` / `0402100100` top-1). Real reranking stays off by default.

@@ -18,8 +18,20 @@ confidence score, and an abstention path.
 - **Repo:** `https://github.com/RoyFlo360/finalproject-rgfr` (origin), branch
   `main`, workspace `C:\Users\dadan\OneDrive\Documentos\ai_master\final_project`.
   The `.git` was moved here from the empty clone `../finalproject-rgfr`.
-- **State:** M1 implemented (spec 001) on branch `final-proj-v1`; application code exists under `src/customs_rag/`.
-- **Next step:** commit M1; then M2 (extraction, cleaning, normalization/validation/reconciliation, spec 002).
+- **State:** M1–M11 are implemented (specs 001–006, commits `4849da3` and
+  `62c205b`, branch `final-proj-v1`, **not pushed**); application code exists
+  under `src/customs_rag/`, the JS UI in `ui/`, evals in `evals/`, prompt
+  templates in `prompts/`. The real snapshot `2026.12.23.r0001` is ingested
+  into local Postgres + pgvector (30,235 chunks, all embedded; snapshot
+  `snap_8a81439ca5ef`, state `active`); the 86-case golden set and migration
+  `0003_conversations` exist. The no-LLM e2e passes 22/22
+  (`uv run python scripts/e2e_no_llm.py`). Suite: 498 hermetic passed,
+  7 skipped (opt-in), 5 `@postgres` passed, 8 smoke passed.
+- **Next steps:** the user runs live chat-LLM tests via the UI; real
+  `docker compose up` is unverified on this host (Docker Desktop fails to start
+  with a `ProgramData` known-folder error; compose is validated via
+  `docker compose config --quiet` and `tests/test_docker_setup.py`); Logfire
+  export and the Redis cache are not implemented.
 
 ## 2. Reference repositories (read-only)
 
@@ -226,10 +238,26 @@ are stripped by the output guardrail.
   dark/light); `05-answer-styles.html` shows the three answer-card designs
   (A, B, C); `01`–`04`, `05-estacion-clasificacion.html`, `index.html`,
   `shared/*` are frozen history and must not be modified.
-- `docs/README.md`, `docs/decisions.md`, `docs/decisions/0000-template.md`, `docs/architecture.md`, `docs/operations.md`.
-- `rules/README.md`, `rules/testing.md`, `rules/documentation.md`, `rules/development.md`.
-- `specs/README.md`, `specs/TEMPLATE.md`, `specs/001-repo-skeleton.md` (Implemented).
-- Code (M1): `pyproject.toml`, `uv.lock`, `.python-version`, `src/customs_rag/` (`shared`, `observability`, `api`), `alembic.ini`, `alembic/`, `ui/index.html` (placeholder), `tests/`.
+- `docs/README.md`, `docs/decisions.md`, `docs/decisions/0000-template.md`,
+  `docs/architecture.md`, `docs/classification.md`, `docs/data-model.md`,
+  `docs/data-flows.md`, `docs/pipeline.md`, `docs/chunking.md`, `docs/retrieval.md`,
+  `docs/observability.md`, `docs/operations.md`, `docs/technologies.md`,
+  `docs/migration.md`, `docs/glossary.md`, `docs/contract/ui-consumed-routes.json`.
+- `rules/README.md`, `rules/testing.md`, `rules/documentation.md`, `rules/development.md`,
+  `rules/api.md`, `rules/pipeline.md`, `rules/data.md`, `rules/chunking.md`,
+  `rules/retrieval.md`, `rules/security.md`, `rules/qa.md`, `rules/closeout.md`.
+- `specs/README.md`, `specs/TEMPLATE.md`, `specs/001-repo-skeleton.md` through
+  `specs/006-ui-evals.md` (all Implemented).
+- Code: `pyproject.toml`, `uv.lock`, `.python-version`, `src/customs_rag/`
+  (`shared`, `observability`, `api`, `corpus`, `retrieval`, `classification`),
+  `ui/index.html`, `ui/app.css`, `ui/app.js`, `ui/api.js`, `prompts/` (scope_gate,
+  query_reformulation, classification at v1), `evals/golden_set.json`,
+  `evals/run.py`, `evals/thresholds.json`, `alembic/versions/0001_baseline.py`,
+  `0002_corpus.py`, `0003_conversations_reviews_traces.py` (revision
+  `0003_conversations`), `scripts/ingest_snapshot.py`, `scripts/e2e_no_llm.py`,
+  `scripts/check_contract.py`, `tests/` (unit, integration, contract, security,
+  maintainability, performance, bdd, ui, evals, `tests/integration/test_postgres_store.py`,
+  `tests/test_docs_links.py`).
 - Container/CI: `Dockerfile`, `docker-compose.yml`, `docker-entrypoint.sh`, `.dockerignore`, `.github/workflows/ci.yml`.
 - Repo hygiene: `README.md`, `LICENSE` (Apache-2.0), `NOTICE`, `.env.example`.
 - `.codewhale/instructions.md` — project instructions (read `plan.md` first,
@@ -281,19 +309,48 @@ enforces it. Rule of thumb: if it can bite twice, it becomes a gotcha.
 6. **`alembic downgrade base` leaves an empty `alembic_version` table.** Asserting
    the table is gone fails; assert its rows are empty instead. Enforced by
    `tests/integration/test_migrations.py`.
+7. **Alembic revision ids longer than 32 characters fail on Postgres.**
+   `version_num` is `varchar(32)`; `0003_conversations_reviews_traces` was 33
+   characters and failed on real Postgres. Rule: keep revision ids ≤ 32
+   characters; use `0003_conversations` (file name may differ).
+8. **An in-memory fake that upserts by dict key hides a Postgres
+   `UniqueViolation`.** `IngestionService` writes a placeholder snapshot and
+   re-creates the same id at index time; `create_snapshot` must upsert
+   (`ON CONFLICT (id) DO UPDATE`). Enforced by
+   `tests/integration/test_postgres_store.py`.
+9. **Deterministic document ids (`doc_node_<code>`) re-used across dataset
+   versions.** `ON CONFLICT DO NOTHING` left new snapshots with zero documents;
+   `replace_chunks` deletes incoming ids then re-inserts. Enforced by the same
+   test module (add a case there if one is missing — follow-up, do not edit
+   tests from a docs change).
+10. **`websearch_to_tsquery` ANDs terms.** Natural-language queries matched
+    nothing; lexical search must OR the Spanish lexemes (`tsvector_to_array` +
+    `|| ' | '` → `to_tsquery`). See `docs/retrieval.md`.
+11. **Averaging vector similarity over top-k dragged a correct top-1 hit
+    (cosine 0.60) to 0.48 and abstained.** Confidence uses the best candidate's
+    similarity and ordered top-2 agreement. See `docs/classification.md`.
+12. **Factory singletons matter in production.** Without them every request
+    rebuilt `ClassificationService` and the idempotency/scope-classifier caches
+    were useless. Factories in `src/customs_rag/shared/dependencies.py` are
+    process singletons.
 
 ## 8. Open items
 
-**None.** Backend design is closed (all §9 gaps adopted 2026-12-23) and the two
-UI questions were settled 2026-12-24:
+**None.** Backend design is closed, the UI questions were settled 2026-12-24,
+and milestones M1–M11 are implemented (specs 001–006, commits `4849da3` and
+`62c205b`, not pushed).
 
 1. **Production UI stack** — **vanilla ES modules**, no build step.
 2. **Chat persistence** — **server-side Postgres** tables `conversations` +
    `conversation_messages` in the existing `postgres` service, with the chat
    endpoints in `plan.md` §4.15. The mockup's `localStorage` is mockup-only.
 
-M10 can be specced. **M1 is implemented (spec 001)**: repo skeleton, config,
-health probes, compose stack, Alembic baseline, CI. Next milestone is M2.
+Next steps: the user runs the live chat-LLM tests via the UI; real
+`docker compose up` is still unverified on this host (Docker Desktop fails to
+start) and is validated only by `docker compose config --quiet` and
+`tests/test_docker_setup.py`; Logfire export, the Redis cache (exact + semantic),
+reranker default-on, review-decision feedback into the golden set, and the
+mutation/performance CI jobs are not implemented.
 
 ## 9. Useful facts for verification
 

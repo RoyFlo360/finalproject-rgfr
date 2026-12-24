@@ -74,8 +74,19 @@ The marker set registered in `pyproject.toml`:
 
 ## 4. Baseline count
 
-- The baseline hermetic suite count at the start of M2 is **65 tests**
-  (`uv run pytest -q` → 65 passed on 2026-12-24, M1).
+- The baseline hermetic suite count after M1–M11 is **498 tests**
+  (`uv run pytest -q` → 498 passed, 7 skipped on 2026-12-24). The 7 skipped are
+  opt-in only: 4 `@postgres` in `tests/integration/test_migrations_0002.py`,
+  1 `@postgres` in `tests/integration/test_postgres_store.py`, 2 `@ui`.
+- Current evidence commands at that baseline:
+  - `uv run ruff check .` → All checks passed!
+  - `uv run pytest -q` → 498 passed, 7 skipped.
+  - `TEST_DATABASE_URL=postgresql+psycopg://postgres@127.0.0.1:55432/customs_test uv run pytest -q -m postgres` → 5 passed.
+  - `uv run pytest -q -m smoke` → 8 passed.
+- Post-ingestion end-to-end check without chat-LLM calls:
+  `uv run python scripts/e2e_no_llm.py` → 22 checks passed, 0 failed
+  (`FakeLLMClient` for chat, real OpenAI embeddings for query vectors, real
+  Postgres corpus). Run it after a snapshot ingestion.
 - Record the current count in the change report. A suite that shrinks without
   an explanation is a regression; never delete or weaken a test to pass.
   Update the baseline in this rule in the change that intentionally moves it.

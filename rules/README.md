@@ -20,9 +20,8 @@ approved [`plan.md`](../plan.md) fixes scope.
 | [qa.md](qa.md) | active | deciding whether a change is done and what evidence to paste |
 | [closeout.md](closeout.md) | active | finishing a change: which files must be updated |
 
-All rule files are active. A rule that governs a PLANNED subsystem (pipeline,
-data, chunking, retrieval) is in force for the change that implements that
-subsystem: its code lands against the rule, not before it.
+All rule files are active and in force for every change; the subsystems they
+govern (corpus, retrieval, classification, chat, UI, evals) are implemented.
 
 ## Precedence
 
@@ -48,9 +47,11 @@ A conflict is a defect in the lower source; fix it in the same change.
 
 ## Status
 
-The project is at M1 (repository skeleton): the app factory, health probes,
-compose stack, Alembic baseline and the hermetic suite exist. Specs 002–006
-are accepted and their subsystems are PLANNED — not yet implemented. Every rule
+The project is at M11: milestones M1–M11 are implemented (specs 001–006) —
+corpus ingestion, retrieval, classification API, chat/reviews/trace,
+observability trace sink, the JS UI and evals. Logfire export, the Redis cache,
+reranker default, review-decision feedback into the golden set and the
+mutation/performance CI jobs remain PLANNED — not yet implemented. Every rule
 file is active; the CLAUDE.md and mockup files are not rule sources. The
 docs link test (`tests/test_docs_links.py`) enforces that this index and the
 docs index link every file in their folder.

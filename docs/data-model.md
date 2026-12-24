@@ -1,18 +1,20 @@
 ﻿# Data model
 
-The Postgres + pgvector schema (target: migration `0002_corpus` and
-`0003_conversations`), the chunk metadata contract, and the
-provenance fields. None of these tables exist yet: the only migration present
-is `alembic/versions/0001_baseline.py` (empty). Everything in this document is
-PLANNED — not yet implemented, pinned by the `src/customs_rag/corpus/schemas.py`
-and `src/customs_rag/classification/schemas.py` contracts.
+The Postgres + pgvector schema (migrations `0002_corpus` and
+`0003_conversations`), the chunk metadata contract, and the provenance fields.
+All tables described here exist in
+`alembic/versions/0002_corpus.py` and
+`alembic/versions/0003_conversations_reviews_traces.py` (revision
+`0003_conversations`) and are populated by the ingestion pipeline; the
+contracts are pinned in `src/customs_rag/corpus/schemas.py` and
+`src/customs_rag/classification/schemas.py`.
 
 ## Declarative bases
 
 - `Base` in `src/customs_rag/shared/database.py` — portable tables that compile
   on SQLite as well as Postgres.
-- `RagBase` (PLANNED, corpus module) — Postgres-only tables that use `Vector`
-  and `JSONB`. Migrations that touch it are hand-written SQL with
+- `RagBase` (`src/customs_rag/corpus/models.py`) — Postgres-only tables that use
+  `Vector` and `JSONB`, migrations are hand-written SQL with
   Postgres-only DDL guarded so SQLite tests keep running.
 
 `chunks.embedding` is `vector(1536)` (pgvector), nullable so a chunk can be
@@ -20,11 +22,15 @@ indexed before or without an embedding. Operator `<=>` (cosine distance).
 
 ## Migrations
 
-| Revision | Contents |
-| --- | --- |
-| `0001_baseline` | empty (implemented) |
-| `0002_corpus` (PLANNED) | `dataset_snapshots`, `documents`, `chunks`, `corpus_lexicon`, `ingest_runs`; extension `vector`, HNSW index, GIN indexes on Postgres only |
-| `0003_conversations` (PLANNED) | `conversations`, `conversation_messages`, `review_decisions`, `trace_events`, `request_log` |
+| Revision | File | Contents |
+| --- | --- | --- |
+| `0001_baseline` | `alembic/versions/0001_baseline.py` | empty |
+| `0002_corpus` | `alembic/versions/0002_corpus.py` | `dataset_snapshots`, `documents`, `chunks`, `corpus_lexicon`, `ingest_runs`; extension `vector`, HNSW index, GIN indexes on Postgres only |
+| `0003_conversations` | `alembic/versions/0003_conversations_reviews_traces.py` | `conversations`, `conversation_messages`, `review_decisions`, `trace_events`, `request_log` (revision id shortened from the 33-character file name) |
+
+`alembic upgrade head` on local Postgres 16.2 + pgvector 0.6.2 creates 11 tables
+with `chunks.embedding` `vector`, `chunks.content_tsv` `tsvector` generated, and
+the HNSW + GIN indexes.
 
 ## Corpus tables (`0002_corpus`)
 
@@ -33,6 +39,14 @@ indexed before or without an embedding. Operator `<=>` (cosine distance).
 One row per ingested snapshot version. The `state` column is a small state
 machine: a new row starts `active` on swap, the previous active row becomes
 `superseded` (kept for audit), a failed run leaves its row `failed`.
+`PostgresChunkStore.create_snapshot` upserts by `id` (`ON CONFLICT (id) DO
+UPDATE`): `IngestionService` writes a placeholder row and re-creates the same id
+at index time, and a plain insert raised `UniqueViolation` on real Postgres.
+On replace, the new snapshot takes ownership of the deterministic document ids:
+`replace_chunks` deletes the incoming document ids before re-inserting, so
+`doc_node_<code>` rows point at the new snapshot instead of being skipped by
+`ON CONFLICT DO NOTHING`. Both behaviours are enforced by
+`tests/integration/test_postgres_store.py`.
 
 | Column | Type | Notes |
 | --- | --- | --- |
@@ -240,13 +254,14 @@ Feeds the golden set.
 `POST /v1/reviews/{request_id}` returns 404 when the id is absent from this
 table.
 
-## Query-time read patterns (target)
+## Query-time read patterns
 
 - Active snapshot: `dataset_snapshots` where `state = 'active'`.
-- Vector search: `chunks` where `embedding IS NOT NULL` (restricted to the
-  active snapshot's chunks), ordered by `embedding <=> query_vector`.
-- Lexical search: `content_tsv @@ websearch_to_tsquery('spanish', :q)`, ranked
-  by `ts_rank_cd`.
+- Vector search: `chunks` joined to `documents` of the active snapshot, where
+  `embedding IS NOT NULL`, ordered by `embedding <=> query_vector`.
+- Lexical search: `content_tsv` against the OR of the query's Spanish lexemes
+  (`tsvector_to_array(to_tsvector('spanish', :q))` joined with ` | ` into
+  `to_tsquery`), ranked by `ts_rank_cd`.
 - Metadata filter (e.g. by level or code): `metadata @> :filter` (GIN).
 - Rate filter path: JSONB fields `metadata->>'igi_kind'`,
   `metadata->>'ige_kind'`, numeric `(metadata->>'igi_value')::float` bounds.

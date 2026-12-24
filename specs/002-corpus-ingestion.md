@@ -1,8 +1,8 @@
 # 002 — Corpus ingestion: extract → clean → normalize → validate → reconcile → chunk → embed → index (M2–M5)
 
-- **Status:** Accepted
+- **Status:** Implemented
 - **Date:** 2026-12-24
-- **Scope:** `src/customs_rag/corpus/**`, `alembic/versions/0002_corpus.py`, `src/customs_rag/shared/**`, `prompts/**`, `tests/` (corpus, real-data)
+- **Scope:** `src/customs_rag/corpus/**`, `alembic/versions/0002_corpus.py`, `scripts/ingest_snapshot.py`, `src/customs_rag/shared/**`, `prompts/**`, `tests/` (corpus, real-data)
 - **Supersedes / Superseded by:** —
 
 ## Problem
@@ -251,7 +251,49 @@ and `run_upload(files: list[UploadedFile], *, mode="append") -> IngestReport`.
 
 ## Verification
 
-Filled after implementation.
+Verified on 2026-12-24 (commit `62c205b`): Python 3.14.3, uv 0.12.10, local
+Postgres 16.2 + pgvector 0.6.2 at `127.0.0.1:55432` (no Docker on this host;
+see `docs/operations.md`).
+
+| Command | Result |
+| --- | --- |
+| `uv run ruff check .` | All checks passed! |
+| `uv run pytest -q` | 498 passed, 7 skipped (opt-in only: 4 `@postgres` in `tests/integration/test_migrations_0002.py`, 1 `@postgres` in `tests/integration/test_postgres_store.py`, 2 `@ui`) |
+| `TEST_DATABASE_URL=postgresql+psycopg://postgres@127.0.0.1:55432/customs_test uv run pytest -q -m postgres` | 5 passed |
+| `uv run pytest -q -m smoke` | 8 passed |
+| `uv run alembic upgrade head` (local `customs` database) | `0001_baseline` → `0002_corpus` → `0003_conversations` applied; 11 tables; pgvector 0.6.2; `chunks.embedding` `vector`, `content_tsv` `tsvector` generated, HNSW + GIN indexes |
+| `uv run python scripts/ingest_snapshot.py --mode replace` | status `completed`, `duration_ms` 394289 |
+
+Real ingestion (OpenAI `text-embedding-3-small`, authorized by the user):
+
+- 30,235 chunks: `tariff_node` 26,648, `nom_requirement` 3,305,
+  `national_note` 266, `gir_rule` 16; all 30,235 embedded.
+- Snapshot `snap_8a81439ca5ef` state `active`, `dataset_version`
+  `2026.12.23.r0001`, rows 26,648; `corpus_lexicon` 11,943 tokens.
+- Stages: extract 30,235, clean 30,235, normalize/validate/reconcile 26,648 each,
+  chunk 30,235, embed 30,235 (123,952 ms), index 30,220 documents (261,494 ms).
+- E2E without chat-LLM calls (`uv run python scripts/e2e_no_llm.py`): 22 checks
+  passed, 0 failed; `FakeLLMClient` 11 calls (zero chat-provider cost), real
+  OpenAI embeddings for query vectors; `/v1/snapshot` counts and `/v1/chunks`
+  matched the corpus.
+
+Deviations from the original design fixed after the real-corpus run:
+
+- `PostgresChunkStore.create_snapshot` upserts (`ON CONFLICT (id) DO UPDATE`):
+  the service writes a placeholder snapshot and re-creates the same id at index
+  time. Enforced by `tests/integration/test_postgres_store.py`.
+- `replace_chunks` deletes the incoming deterministic document ids before
+  re-inserting, so a new dataset version owns its `doc_node_<code>` documents.
+  Enforced by `tests/integration/test_postgres_store.py`.
+- Service factories in `src/customs_rag/shared/dependencies.py` are process
+  singletons (`lru_cache`-style): otherwise every request rebuilt the services
+  and the idempotency and scope-classifier caches were useless.
+- Unhandled errors log the exception type only (never the message text).
+
+Not verified: real `docker compose up` (Docker Desktop fails to start on this
+host; compose is validated with `docker compose config --quiet` and
+`tests/test_docker_setup.py`); a GitHub Actions run; live chat-LLM provider
+calls (the user runs those via the UI).
 
 ## Follow-ups
 

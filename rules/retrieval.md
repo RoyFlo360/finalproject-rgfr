@@ -10,8 +10,11 @@ reference: `docs/retrieval.md`, `docs/classification.md`.
 - Vector SQL uses cosine distance `<=>`, restricts to `embedding IS NOT NULL`
   and to the active snapshot's chunks, and sets `hnsw.ef_search` per query
   from `HNSW_EF_SEARCH` via `SET LOCAL`.
-- Lexical SQL uses `websearch_to_tsquery('spanish', ...)` (never string-built
-  tsquery) and `ts_rank_cd`.
+- Lexical SQL is OR over the query's Spanish lexemes
+  (`to_tsvector('spanish', :q)` → `tsvector_to_array` → joined with ` | ` →
+  `to_tsquery('spanish', ...)`) and ranks with `ts_rank_cd`. Do not use
+  `websearch_to_tsquery`: it ANDs every term and natural-language queries matched
+  nothing.
 - Query parameters are always bound (no SQL string interpolation of user text).
 - A searcher or database failure raises `RetrievalUnavailableError` (mapped to
   503); it is never swallowed into an empty result.

@@ -1,6 +1,6 @@
 # 004 — Classification: scope gate, query processing, grounded generation, confidence, citations, guardrails, API (M7–M8)
 
-- **Status:** Accepted
+- **Status:** Implemented
 - **Date:** 2026-12-24
 - **Scope:** `src/customs_rag/classification/**`, `src/customs_rag/api/routers/classify.py`, `src/customs_rag/api/errors.py`, `tests/` (classification, api)
 - **Supersedes / Superseded by:** —
@@ -218,7 +218,48 @@ with `.classify(req: ClassificationRequest, *, request_id: str, trace_id: str) -
 
 ## Verification
 
-Filled after implementation.
+Verified on 2026-12-24 (commit `62c205b`): Python 3.14.3, uv 0.12.10, local
+Postgres 16.2 + pgvector 0.6.2 at `127.0.0.1:55432`.
+
+| Command | Result |
+| --- | --- |
+| `uv run ruff check .` | All checks passed! |
+| `uv run pytest -q` | 498 passed, 7 skipped (opt-in only: 4 `@postgres` in `tests/integration/test_migrations_0002.py`, 1 `@postgres` in `tests/integration/test_postgres_store.py`, 2 `@ui`) |
+| `TEST_DATABASE_URL=postgresql+psycopg://postgres@127.0.0.1:55432/customs_test uv run pytest -q -m postgres` | 5 passed |
+| `uv run pytest -q -m smoke` | 8 passed |
+| `uv run python scripts/check_contract.py` | OK: all 11 UI-consumed routes are declared in the OpenAPI schema. |
+| `uv run python scripts/e2e_no_llm.py` | 22 checks passed, 0 failed |
+
+E2E without chat-LLM calls (`FakeLLMClient`, real OpenAI query embeddings, real
+Postgres corpus): `/v1/classify` returned `04021001` / `0402100100` as top-1
+with confidence 0.7201 (`medium`), justification steps cited `citation_ids`
+with provenance, off-topic queries returned 422 `out_of_scope` with 0 LLM
+calls, short queries returned 422, the `rate_filter` path returned candidates,
+trace events were persisted, and review/request-log lookup worked.
+
+Deviations from the design above, fixed after the real-corpus run:
+
+- Confidence components use the best candidate, not averages over top-k:
+  `retrieval_similarity` is the max best-candidate vector similarity clamped
+  0..1; `rerank_score` is the top rerank score when present, otherwise that
+  similarity; `candidate_agreement` is computed from the sorted vector scores
+  of the top-2 candidates. Averaging over top-k dragged a correct top-1 hit
+  (cosine 0.60) to 0.48 and abstained. Weights and bands are unchanged; see
+  `docs/classification.md`.
+- Lexical retrieval used by step 8 is OR over the Spanish lexemes with
+  `ts_rank_cd` (`docs/retrieval.md`); `websearch_to_tsquery` ANDed every term
+  and returned zero hits for natural-language queries.
+- Service factories in `src/customs_rag/shared/dependencies.py` are process
+  singletons so the idempotency cache and the scope-classifier cache persist
+  across requests.
+- `GET /v1/trace/{trace_id}` reads `trace_events` directly, so refused
+  requests (no `request_log` row) remain traceable.
+- Product nouns were removed from the deterministic chit-chat patterns so
+  off-topic chit-chat does not swallow product queries.
+- Unhandled errors are logged with the exception type only (no message text).
+
+Not verified: a GitHub Actions run; live chat-LLM provider calls (the user
+runs those via the UI).
 
 ## Follow-ups
 

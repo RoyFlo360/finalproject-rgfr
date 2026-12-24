@@ -1,9 +1,11 @@
 # Chunking
 
 How corpus text is split, what the chunk contract requires, and which strategy
-applies to which source. Everything here is PLANNED — not yet implemented; the
-contract is pinned in `src/customs_rag/corpus/schemas.py`
-(`REQUIRED_CHUNK_METADATA_KEYS`, `ChunkDraft`, `ChunkKind`).
+applies to which source. Implemented in `src/customs_rag/corpus/chunking.py`
+(`build_node_chunks`, `build_note_chunks`, `build_nom_chunks`,
+`build_gir_chunks`, `build_upload_chunks`, `build_documents`) against the
+contract in `src/customs_rag/corpus/schemas.py` (`REQUIRED_CHUNK_METADATA_KEYS`,
+`ChunkDraft`, `ChunkKind`).
 
 ## Principal strategy: `hierarchical_structural`
 
@@ -117,7 +119,12 @@ were appended to.
 
 ## What exists today
 
-PLANNED — not yet implemented: the chunkers, the chunk text builders
-(`build_node_chunks`, `chunk_text`), the GIR chunk builder and the upload
-chunker. The contract they must satisfy is implemented in
-`src/customs_rag/corpus/schemas.py`.
+Implemented: the chunk text builders for nodes, national notes, NOM requirements
+and GIR/complementary rules, and the recursive upload chunker
+(`build_upload_chunks`, strategy `recursive`, `UPLOAD_MAX_TOKENS` 400 tokens)
+with uploaded metadata `filename`, `chunk_index`, `chunk_count`,
+`source_sha256`, `source_title`. Contract tests assert every metadata key on
+every kind.
+
+The named helper `chunk_text` from the original design lives in the service as
+the per-kind builders; the node helper is `chunk_node_text`.

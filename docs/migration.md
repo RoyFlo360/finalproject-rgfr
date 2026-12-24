@@ -4,9 +4,10 @@ What this repository takes from its two read-only reference projects, how the
 copy is handled, and every deviation from upstream. Attribution lives in
 `NOTICE` (root) and is reproduced below.
 
-At M1 no application code has been copied from either reference project yet.
-The migration record below states the plan and the contract to copy; each
-deviation is appended here in the change that makes it.
+Implementation note (2026-12-24): the corpus pipeline was written in
+`src/customs_rag/corpus/` following the `arancel-mx` schema facts recorded
+below, with `NOTICE` carrying the attribution; no upstream module was copied
+verbatim, so the target column names the equivalent local module.
 
 ## From `arancel-mx` (Apache-2.0)
 
@@ -23,7 +24,7 @@ snapshot, its parsers and its normalization/reconciliation code.
   normalization and reconciliation code are copied and modified from it.
 - Every deviation from upstream is recorded in the "Deviations" section below.
 
-### Inventory to copy (PLANNED, M2–M3)
+### Inventory to copy (spec 002)
 
 | Upstream module (reference repo) | Target | Role |
 | --- | --- | --- |
@@ -91,8 +92,21 @@ temporary directory for reading and never written into the repository.
 
 ### Deviations from upstream
 
-None yet (no code copied at M1). Append one entry per copied module or
-behavioral difference, with the spec number that made it.
+- `src/customs_rag/corpus/adapters/extract_duckdb.py` reads the snapshot views
+directly (`arancel_mx`, `arancel_mx_national_notes`,
+`arancel_mx_nom_requirements`, `source_document`) with the column contract of
+this document; it does not reuse the upstream `parsers/*` modules.
+- `src/customs_rag/corpus/normalization.py` implements the code formatting and
+rate-kind mapping rules described here (e.g. `04021001` → `0402.10.01`; decimal
+values only for `ad_valorem` and `exento`).
+- `src/customs_rag/corpus/gir_parser.py` extracts GIR 1–6 and Reglas
+Complementarias 1ª–10ª from printed pages 848–854 of the consolidated PDF,
+stripping running headers/footers.
+- `src/customs_rag/corpus/chunking.py` chunks every level (`hs2`..`nico10`) with
+the ancestor path in text; rates stay in metadata only.
+- `replace_chunks` deletes incoming deterministic document ids before inserting
+so a new dataset version owns its documents; `create_snapshot` upserts by id.
+See `AGENTS.md` §7 gotchas 7–11.
 
 ## From `master_ai_engineering_lidr`
 
@@ -119,11 +133,12 @@ M1.**
   `cross-encoder/mmarco-mMiniLMv2-L12-H384-v1`, query reformulator fallback
   pattern (`source="fallback"`, capped confidence).
 
-### Nothing copied yet
+### Nothing copied verbatim
 
-No Python module in `src/customs_rag/` originates from the legacy project at
-M1. When a pattern becomes copied code it is listed here with its target and
-deviation.
+No Python module in `src/customs_rag/` is copied code from the legacy project;
+patterns (dependent factories, probes, RRF, fallback reformulation,
+`tests/test_docs_links.py`) were re-implemented to this repo's ports and
+schemas. `NOTICE` records that no legacy code was copied.
 
 ### Deviations from the legacy design
 

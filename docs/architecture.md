@@ -24,33 +24,52 @@ Status legend used below: **implemented** (exists in the repo now) and
 | Module | Location | Owns | Depends on | State |
 | --- | --- | --- | --- | --- |
 | `shared` | `src/customs_rag/shared/` | `Settings`, engine/session builders, composition root, domain exceptions, query-text helpers, prompt loader | nothing in the package | implemented (M1) |
-| `observability` | `src/customs_rag/observability/` | structlog setup; events, trace sink (PLANNED) | `shared` | logging implemented; events and trace sink PLANNED |
-| `corpus` | `src/customs_rag/corpus/` | Ingestion pipeline; `dataset_snapshots`, `documents`, `chunks`, `corpus_lexicon`, `ingest_runs` | `shared` | schemas and ports implemented (pinned); pipeline PLANNED |
-| `retrieval` | `src/customs_rag/retrieval/` | Query embedding, hybrid vector + lexical search, RRF fusion, optional rerank, rate filter path | `corpus` ports, `Embedder` | ports implemented (pinned); service and adapters PLANNED |
-| `classification` | `src/customs_rag/classification/` | Scope gate, query processing, grounded generation, confidence rubric, citations, guardrails, chat/review repositories | `retrieval` ports, `LLMClient` port | schemas and ports implemented (pinned); logic PLANNED |
-| `api` | `src/customs_rag/api/` | FastAPI app factory, middleware, routers, error handlers | all modules | health router implemented; classify, ingest, conversations, reviews, trace, chunks routers and error handlers PLANNED |
-| `ui` | `ui/` | Browser JS client (vanilla ES modules, no build step), Spanish copy | `api` over HTTP (CORS) | placeholder page implemented; full UI PLANNED |
-| `evals` | (repo root, PLANNED) | Golden set, metrics, harness | module public contracts | PLANNED |
+| `observability` | `src/customs_rag/observability/` | structlog setup; events, trace sink | `shared` | implemented |
+| `corpus` | `src/customs_rag/corpus/` | Ingestion pipeline; `dataset_snapshots`, `documents`, `chunks`, `corpus_lexicon`, `ingest_runs` | `shared` | implemented |
+| `retrieval` | `src/customs_rag/retrieval/` | Query embedding, hybrid vector + lexical search, RRF fusion, optional rerank, rate filter path | `corpus` ports, `Embedder` | implemented |
+| `classification` | `src/customs_rag/classification/` | Scope gate, query processing, grounded generation, confidence rubric, citations, guardrails, chat/review repositories | `retrieval` ports, `LLMClient` port | implemented |
+| `api` | `src/customs_rag/api/` | FastAPI app factory, middleware, routers, error handlers | all modules | implemented (all routers and error handlers) |
+| `ui` | `ui/` | Browser JS client (vanilla ES modules, no build step), Spanish copy | `api` over HTTP (CORS) | implemented |
+| `evals` | `evals/` | Golden set, metrics, harness | module public contracts | implemented (threshold gate not yet run) |
 | `prompts` | `prompts/` | All LLM prompt templates, Jinja2, versioned by directory | read by `shared` prompt loader | three use cases at v1 implemented |
 
-### Files that exist today
+### Files in the modules
 
 - `shared`: `config.py` (`Settings`, `get_settings`), `database.py` (`Base`,
   `build_engine`, `build_session_factory`, `is_postgres_url`), `dependencies.py`
   (composition root), `exceptions.py` (domain exception hierarchy), `text.py`
   (`normalize_query`, `visible_length`, `strip_invisible`, `fold_text`),
   `prompt_loader.py` (`render`, `prompt_version`, `PromptNotFoundError`).
-- `observability`: `logging.py` (`configure_logging`).
-- `api`: main application factory with `CorrelationMiddleware`, the health router.
-- `corpus`: `schemas.py` (chunk contract, drafts, reports, `REQUIRED_CHUNK_METADATA_KEYS`),
-  `ports.py` (`Embedder`, `ChunkStore`, `CorpusReader`).
-- `retrieval`: `ports.py` (`ScoredChunk`, `RetrievalResult`, `ChunkSearcher`, `Reranker`).
+- `observability`: `logging.py` (`configure_logging`), `events.py` (`emit`),
+  `trace_sink.py` (`NoopTraceSink`, `FakeTraceSink`, `PostgresTraceSink`).
+- `api`: `main.py` (application factory, `CorrelationMiddleware`, CORS, lifespan
+  auto-ingest), `deps.py`, `errors.py` (`register_error_handlers`), routers
+  `health`, `classify`, `ingest`, `snapshot`, `chunks`, `trace`, `reviews`,
+  `conversations`.
+- `corpus`: `schemas.py` (chunk contract, drafts, reports,
+  `REQUIRED_CHUNK_METADATA_KEYS`), `ports.py` (`Embedder`, `ChunkStore`,
+  `CorpusReader`), `service.py` (`IngestionService`), `chunking.py`,
+  `normalization.py`, `gir_parser.py`, `models.py` (`RagBase`),
+  `fakes.py`, and `adapters/` (`extract_duckdb.py`, `store_postgres.py`,
+  `embedder_openai.py`).
+- `retrieval`: `ports.py` (`ScoredChunk`, `RetrievalResult`, `ChunkSearcher`,
+  `Reranker`), `service.py` (`RetrievalService`), `fusion.py` (`rrf_fuse`),
+  `rerank.py` (`CrossEncoderReranker`, `NoopReranker`, `build_reranker`),
+  `fakes.py`, and `src/customs_rag/retrieval/adapters/postgres_searcher.py`
+  (`PostgresChunkSearcher`).
 - `classification`: `schemas.py` (request/response contract, conversations,
-  reviews, trace), `ports.py` (`LLMClient`, `LLMResult`, `TraceSink`, `GateDecision`).
+  reviews, trace), `ports.py` (`LLMClient`, `LLMResult`, `TraceSink`,
+  `GateDecision`), `scope_gate.py`, `query_processing.py`, `confidence.py`,
+  `guardrails.py`, `service.py` (`ClassificationService`),
+  `llm_adapters.py` (`LiteLLMClient`), `repository.py`
+  (`PostgresClassificationRepository`), `models.py`, `fakes.py`.
 - `prompts`: `prompts/scope_gate/v1/system.j2`, `prompts/scope_gate/v1/user.j2`,
   `prompts/query_reformulation/v1/system.j2`, `prompts/query_reformulation/v1/user.j2`,
   `prompts/classification/v1/system.j2`, `prompts/classification/v1/user.j2`.
-- `ui`: `ui/index.html` (placeholder).
+- `ui`: `ui/index.html`, `ui/app.css`, `ui/app.js`, `ui/api.js`.
+- `evals`: `evals/golden_set.json`, `evals/run.py`, `evals/thresholds.json`.
+- `scripts`: `scripts/ingest_snapshot.py`, `scripts/e2e_no_llm.py`,
+  `scripts/check_contract.py`.
 
 ## Dependency rules
 
@@ -73,12 +92,13 @@ Enforced today by `tests/maintainability/test_import_boundaries.py`: `shared`
 does not import `api` or `observability`; `observability` does not import `api`;
 `api` imports only `shared`, `observability` and `api`; importing the app
 factory creates no engine or file; no module-level engine or Redis client.
-Module-boundary tests for `corpus`/`retrieval`/`classification` are PLANNED with
-their implementations.
+Module-boundary tests for `corpus`/`retrieval`/`classification` live in
+`tests/maintainability/test_new_module_boundaries.py` and
+`tests/maintainability/test_import_boundaries.py`.
 
 ## Ports and adapters
 
-| Port (Protocol) | Module | Real adapter (PLANNED unless noted) | Test fake (PLANNED unless noted) |
+| Port (Protocol) | Module | Real adapter | Test fake |
 | --- | --- | --- | --- |
 | `Embedder` (`embed`, `name`, `dims`) | `corpus` | OpenAI `text-embedding-3-small`, 1536 dims, batches of 100 | deterministic `FakeEmbedder` |
 | `ChunkStore` (runs, snapshots, replace/append chunks, swap, lexicon) | `corpus` | Postgres + pgvector store | in-memory store |
@@ -96,7 +116,9 @@ The port signatures that exist today are the pinned definitions in
 ## Composition root
 
 `src/customs_rag/shared/dependencies.py` is the single place shared singletons
-are built. Implemented factories:
+are built. All factories are process singletons (cached, created on first use);
+tests replace collaborators through `app.dependency_overrides` or a factory's
+`cache_clear`. Implemented factories:
 
 - `get_settings()` — `lru_cache`d `Settings` (reads repo-root `.env` plus env).
 - `get_engine()` — one SQLAlchemy engine per `DATABASE_URL` (created on first use).
@@ -104,11 +126,16 @@ are built. Implemented factories:
 - `reset_engines()` — disposes and forgets cached engines (tests, settings change).
 - `get_database_probe()`, `get_redis_probe()` — async probe callables used by
   `/v1/health/ready`.
+- `get_corpus_store()`, `get_corpus_reader()`, `get_embedder()`,
+  `get_ingestion_service()` — corpus adapters and the ingestion service.
+- `get_llm_client()`, `get_reranker()`, `get_retrieval_service()`,
+  `get_lexicon_provider()`, `get_trace_sink()` — retrieval and LLM wiring.
+- `get_classification_service()`, `get_classification_repository()` —
+  classification pipeline and Postgres repository.
 
-PLANNED — not yet implemented: lazy factories for the corpus store and reader,
-embedder, LLM client, retrieval service, ingestion service, lexicon provider,
-classification service, classification repository and trace sink. Tests replace
-collaborators through `app.dependency_overrides` or a factory's `cache_clear`.
+Singletons matter: without them every request rebuilt `ClassificationService`
+and the idempotency and scope-classifier caches were useless (see `AGENTS.md`
+§7 gotcha 12).
 
 The app factory `create_app(settings=None)` in `src/customs_rag/api/main.py` is
 the only entry point; it configures logging, mounts the middleware and includes
@@ -126,19 +153,17 @@ routers. `settings` defaults to `get_settings()`.
 3. The router handles the request: parse, inject dependencies, call a service,
    map domain exceptions.
 4. The response echoes `X-Request-Id` and `X-Trace-Id` (also mirrored in the
-   classification response body as `request_id` / `trace_id`, PLANNED).
+   classification response body as `request_id` / `trace_id`).
 
-Implemented route: `GET /v1/health` (liveness, no dependency touched) and
-`GET /v1/health/ready` (readiness: database `SELECT 1` and Redis `PING` within
-`PROBE_TIMEOUT_SECONDS`, 503 when either fails; never an LLM call).
-
-PLANNED routes: `POST /v1/classify`, `POST /v1/ingest`, `GET /v1/ingest/{id}`,
+Implemented routes: `GET /v1/health`, `GET /v1/health/ready`,
+`POST /v1/classify`, `POST /v1/ingest`, `GET /v1/ingest/{id}`,
 `GET /v1/ingest`, `GET /v1/snapshot`, `GET /v1/chunks/{id}`,
 `GET /v1/trace/{trace_id}`, `POST /v1/reviews/{request_id}`,
 `POST /v1/conversations`, `GET /v1/conversations`, `GET /v1/conversations/{id}`,
-`POST /v1/conversations/{id}/messages`. See `rules/api.md` for the contract.
+`POST /v1/conversations/{id}/messages`. See `rules/api.md` for the contract and
+`docs/contract/ui-consumed-routes.json` for the 11 routes the UI consumes.
 
-## Classification request path (target)
+## Classification request path
 
 ```
 HTTP POST /v1/classify
@@ -153,7 +178,7 @@ HTTP POST /v1/classify
 The step-by-step flow, including refusals and the degradation matrix, is in
 `docs/data-flows.md`; the gate and the rubric are in `docs/classification.md`.
 
-## Ingestion path (target)
+## Ingestion path
 
 ```
 POST /v1/ingest  (files + mode)  or  AUTO_INGEST_ON_START
@@ -190,8 +215,8 @@ Stage detail is in `docs/pipeline.md`; the chunk contract is in
 ## Browser client and CORS
 
 The browser loads the UI from the `web` origin and calls the API directly at
-`http://localhost:8000` (override via `?api=` or `window.CUSTOMS_API_BASE`,
-PLANNED). Single user, local-only, no authentication; the API is bound to
+`http://localhost:8000` (override via `?api=` or `window.CUSTOMS_API_BASE`).
+Single user, local-only, no authentication; the API is bound to
 loopback and the origin allow-list is explicit.
 
 ## Migrations and declarative bases
@@ -200,17 +225,21 @@ loopback and the origin allow-list is explicit.
   the entrypoint and CI have a chain to run.
 - Two declarative bases by design: portable tables on `Base`
   (`src/customs_rag/shared/database.py`) and Postgres-only `Vector`/`JSONB`
-  tables on the corpus `RagBase` (PLANNED), so SQLite tests stay compilable.
-- PLANNED revisions: `0002_corpus` (snapshots, documents, chunks, lexicon,
-  ingest runs), `0003_conversations` (chat, reviews, trace,
-  request log). Both are plain revisions chained after `0001_baseline`; the
-  pgvector extension, the HNSW index and GIN indexes are created only on
-  Postgres.
+  tables on the corpus `RagBase` (`src/customs_rag/corpus/models.py`), so SQLite
+  tests stay compilable.
+- Revisions: `0002_corpus` (snapshots, documents, chunks, lexicon,
+  ingest runs), `0003_conversations` (chat, reviews, trace, request log; file
+  `alembic/versions/0003_conversations_reviews_traces.py`). Both are plain
+  revisions chained after `0001_baseline`; the pgvector extension, the HNSW index
+  and GIN indexes are created only on Postgres.
 
 ## What is not built yet
 
-PLANNED — not yet implemented: ingestion pipeline and adapters, retrieval
-service and adapters, classification logic and LLM adapter, the non-health
-routers, error handlers, observability events/trace sink, Logfire export, the
-production JS UI, evals and the UI, golden-set and mutation test suites. The
-answer contract they implement is pinned in `src/customs_rag/classification/schemas.py`.
+PLANNED — not yet implemented: Logfire export, the Redis exact + semantic cache
+(the cache settings exist; caching is bypassed), reranking enabled by default
+(`RERANK_ENABLED=false`), review-decision feedback into the golden set, the
+Playwright UI suite execution (`@ui` tests are skipped without
+`PLAYWRIGHT_UI=1`), and the mutation/performance CI jobs. Real
+`docker compose up` is unverified on this host (Docker Desktop fails to start);
+compose is validated with `docker compose config --quiet` and
+`tests/test_docker_setup.py`.

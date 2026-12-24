@@ -1,10 +1,12 @@
 # Ingestion pipeline
 
 The eight-stage pipeline that turns a snapshot or uploaded files into the
-Postgres corpus. Entry points are `POST /v1/ingest` and the optional startup
-task (`AUTO_INGEST_ON_START`). Everything here is PLANNED — not yet
-implemented; the run, stage and chunk contracts it produces are pinned in
-`src/customs_rag/corpus/schemas.py`.
+Postgres corpus. Entry points are `POST /v1/ingest`, `scripts/ingest_snapshot.py`
+and the optional startup task (`AUTO_INGEST_ON_START`). Implemented in
+`src/customs_rag/corpus/service.py` (`IngestionService`); the run, stage and
+chunk contracts are in `src/customs_rag/corpus/schemas.py`. The reference run
+(2026-12-24) produced 30,235 chunks, all embedded; evidence is in
+`specs/002-corpus-ingestion.md`.
 
 ## Stage order
 
@@ -163,7 +165,11 @@ the consolidated LIGIE PDF (`official-sources/ligie-consolidated.pdf`, inside
 
 ## What exists today
 
-PLANNED — not yet implemented: the whole pipeline, its adapters (DuckDB
-extractor, GIR parser, embedder, Postgres chunk store) and the ingest routes.
-The schemas and ports it will implement are implemented in
-`src/customs_rag/corpus/schemas.py` and `src/customs_rag/corpus/ports.py`.
+Implemented (spec 002): the pipeline in `src/customs_rag/corpus/service.py`, its
+adapters (`src/customs_rag/corpus/adapters/extract_duckdb.py`, `gir_parser.py`,
+`chunking.py`, `normalization.py`, `src/customs_rag/corpus/adapters/embedder_openai.py`,
+`src/customs_rag/corpus/adapters/store_postgres.py`), the ingest routes in
+`src/customs_rag/api/routers/ingest.py`, the snapshot route in
+`src/customs_rag/api/routers/snapshot.py` and `scripts/ingest_snapshot.py`.
+Upload extraction supports PDF, HTML, DOCX, XLSX and JSON/TXT (`_extract_text`
+in the service).

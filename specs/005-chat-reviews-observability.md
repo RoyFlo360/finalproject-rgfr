@@ -1,9 +1,14 @@
 ﻿# 005 — Chat persistence, reviews, trace, ingestion/review endpoints (M10–M11)
 
-- **Status:** Accepted
+- **Status:** Implemented
 - **Date:** 2026-12-24
-- **Scope:** `src/customs_rag/api/routers/{conversations,reviews,trace,chunks}.py`, `src/customs_rag/classification/repository.py`, `alembic/versions/0003_conversations.py`, `src/customs_rag/observability/**`
+- **Scope:** `src/customs_rag/api/routers/{conversations,reviews,trace,chunks}.py`, `src/customs_rag/classification/repository.py`, `alembic/versions/0003_conversations_reviews_traces.py`, `src/customs_rag/observability/**`
 - **Supersedes / Superseded by:** —
+
+**Note on the migration revision id:** the file is
+`alembic/versions/0003_conversations_reviews_traces.py` but the revision id is
+`0003_conversations`. The original 33-character id exceeded Alembic's
+`varchar(32)` `version_num` column and failed on real Postgres; it was shortened.
 
 ## Contract
 
@@ -56,4 +61,34 @@ Observability (`observability/`):
 
 ## Verification
 
-Filled after implementation.
+Verified on 2026-12-24 (commit `62c205b`): Python 3.14.3, uv 0.12.10, local
+Postgres 16.2 + pgvector 0.6.2 at `127.0.0.1:55432`.
+
+| Command | Result |
+| --- | --- |
+| `uv run ruff check .` | All checks passed! |
+| `uv run pytest -q` | 498 passed, 7 skipped (opt-in only: 4 `@postgres` in `tests/integration/test_migrations_0002.py`, 1 `@postgres` in `tests/integration/test_postgres_store.py`, 2 `@ui`) |
+| `TEST_DATABASE_URL=postgresql+psycopg://postgres@127.0.0.1:55432/customs_test uv run pytest -q -m postgres` | 5 passed |
+| `uv run pytest -q -m smoke` | 8 passed |
+| `uv run alembic upgrade head` (local `customs` database) | `0001_baseline` → `0002_corpus` → `0003_conversations` applied; 11 tables |
+| `uv run python scripts/check_contract.py` | OK: all 11 UI-consumed routes are declared in the OpenAPI schema. |
+| `uv run python scripts/e2e_no_llm.py` | 22 checks passed, 0 failed |
+
+E2E without chat-LLM calls (`FakeLLMClient`, real OpenAI query embeddings, real
+Postgres corpus): conversation creation and messages persisted through
+`POST /v1/conversations/{id}/messages`; a refused message (422) was not
+persisted; `POST /v1/reviews/{request_id}` returned 200; `GET /v1/trace/{id}`
+returned the recorded events; `GET /v1/ingest` returned the ingestion history.
+
+Deviations fixed after the real-Postgres run:
+
+- Revision id `0003_conversations` (file `alembic/versions/0003_conversations_reviews_traces.py`);
+  the longer id failed on Postgres.
+- `get_trace` in `src/customs_rag/classification/repository.py` reads
+  `trace_events` directly instead of joining `request_log`, so a refused
+  request (no `request_log` row) is still traceable.
+- Unhandled errors are logged with the exception type only.
+
+Not verified: real `docker compose up` (Docker Desktop fails to start on this
+host); a GitHub Actions run; live chat-LLM provider calls (the user runs those
+via the UI).

@@ -1,6 +1,6 @@
 # 006 — JS web UI (M10) and golden-set evals (M9)
 
-- **Status:** Accepted
+- **Status:** Implemented
 - **Date:** 2026-12-24
 - **Scope:** `ui/**`, `tests/ui/**`, `evals/**`, `tests/evals/**`, `docs/contract/ui-consumed-routes.json`, `scripts/check_contract.py`
 - **Supersedes / Superseded by:** —
@@ -53,3 +53,31 @@ coverage. Thresholds in `evals/thresholds.json` (recall@5 ≥ 0.80, top-3 ≥
   Playwright is not installed or the server is not running).
 - `tests/evals/test_golden_set.py`: golden set shape, codes exist in snapshot
   (`@real_data`), no duplicate ids.
+
+## Verification
+
+Verified on 2026-12-24 (commit `62c205b`): Python 3.14.3, uv 0.12.10, local
+Postgres 16.2 + pgvector 0.6.2 at `127.0.0.1:55432`.
+
+| Command | Result |
+| --- | --- |
+| `uv run ruff check .` | All checks passed! |
+| `uv run pytest -q` | 498 passed, 7 skipped (opt-in only; the 2 `@ui` tests are skipped without `PLAYWRIGHT_UI=1`) |
+| `uv run pytest -q -m smoke` | 8 passed |
+| `uv run python scripts/check_contract.py` | OK: all 11 UI-consumed routes are declared in the OpenAPI schema. |
+| `node --check ui/api.js` and `node --check ui/app.js` | clean (syntax check) |
+
+UI: verified earlier with headless Chrome against a stub API — tabs,
+short-query inline error, Design C card (Resumen/Ruta/Candidatos, Citaciones
+below tabs, integer Score, 80% band colors), collapse of older consults,
+off-topic inline notice, abstained/no_evidence states, dark/light, costs
+toggle, Admin snapshot/stages/ingest polling.
+
+Evals: the golden set holds 86 hand-labelled cases; `tests/evals/test_golden_set.py`
+tests shape and snapshot codes (`@real_data`). The threshold gate
+(`tests/evals/test_golden_thresholds.py`, `@real_data` + `@postgres`) was not
+run in the reported evidence; the Playwright UI suite was not executed.
+
+Not verified: a GitHub Actions run; a Playwright run of the `@ui` suite
+(which needs a running server); the golden-set threshold run.
+

@@ -29,8 +29,8 @@ a changed contract is a new spec that supersedes the old one.
 | Spec | Title | Status |
 | --- | --- | --- |
 | [001](001-repo-skeleton.md) | Repository skeleton, config, health, container stack, CI (M1) | Implemented |
-| [002](002-corpus-ingestion.md) | Corpus ingestion (M2–M5) | Accepted |
-| [003](003-retrieval.md) | Retrieval (M6) | Accepted |
-| [004](004-classification-api.md) | Classification API (M7–M8) | Accepted |
-| [005](005-chat-reviews-observability.md) | Chat, reviews, trace, ingest/review endpoints | Accepted |
-| [006](006-ui-evals.md) | JS web UI and golden-set evals | Accepted |
+| [002](002-corpus-ingestion.md) | Corpus ingestion (M2–M5) | Implemented |
+| [003](003-retrieval.md) | Retrieval (M6) | Implemented |
+| [004](004-classification-api.md) | Classification API (M7–M8) | Implemented |
+| [005](005-chat-reviews-observability.md) | Chat, reviews, trace, ingest/review endpoints | Implemented |
+| [006](006-ui-evals.md) | JS web UI and golden-set evals | Implemented |

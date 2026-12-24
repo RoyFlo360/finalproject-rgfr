@@ -6,19 +6,14 @@ Descriptive reference: `docs/architecture.md`, `docs/data-flows.md`,
 
 ## 1. Routes
 
-Implemented:
-
-| Method | Path | Response | Notes |
-| --- | --- | --- | --- |
-| GET | `/v1/health` | `LivenessResponse` (`status`, `version`, `environment`) | liveness; touches no dependency |
-| GET | `/v1/health/ready` | `ReadinessResponse` (`status`, `checks`) | readiness; 503 when database or Redis is down; never an LLM call |
-
-PLANNED — not yet implemented (specs 002, 004, 005):
+The following routes are implemented and consume `response_model`s:
 
 | Method | Path | Success | Error branches |
 | --- | --- | --- | --- |
+| GET | `/v1/health` | 200 `LivenessResponse` (`status`, `version`, `environment`) — liveness; touches no dependency | — |
+| GET | `/v1/health/ready` | 200 `ReadinessResponse` (`status`, `checks`) — readiness; 503 when database or Redis is down; never an LLM call | 503 |
 | POST | `/v1/classify` | 200 `ClassificationResponse` | 422 `query_too_short`, 422 `out_of_scope`, 422 `validation_error`, 503 `dependency_unavailable`, 503 `llm_unavailable`, 500 `internal_error` |
-| POST | `/v1/ingest` | 201 `IngestReport` (multipart `files` + form `mode=replace\|append`) | 422 `unsupported_file`, 422 `validation_error`, 503 `dependency_unavailable` |
+| POST | `/v1/ingest` | 201 `IngestReport` (multipart `files` + form `mode=replace\|append`) | 413 `file_too_large`, 422 `unsupported_file`, 422 `validation_error`, 503 `dependency_unavailable` |
 | GET | `/v1/ingest/{id}` | 200 `IngestReport` (a `failed` run is still 200) | 404 `not_found` |
 | GET | `/v1/ingest?limit=20` | 200 `{"runs": [IngestRunSummary]}` | 422 `validation_error` |
 | GET | `/v1/snapshot` | 200 `SnapshotSummary` | 404 `not_found` when no active snapshot |
@@ -51,7 +46,8 @@ Every error response is:
 | `out_of_scope` | 422 | domain-scope gate refused the request | message `Solo se aceptan consultas de clasificación de mercancías. Describe el producto que quieres clasificar.` |
 | `validation_error` | 422 | request schema violation (including unknown field) | `details` (sanitised; no input echo) |
 | `not_found` | 404 | resource id unknown | — |
-| `unsupported_file` | 422 | upload extension not allowed or size over cap | — |
+| `unsupported_file` | 422 | upload extension not allowed or filename not permitted | — |
+| `file_too_large` | 413 | upload exceeds `INGEST_MAX_FILE_MB` | — |
 | `dependency_unavailable` | 503 | database, searcher or embedder failure | — |
 | `llm_unavailable` | 503 | primary and fallback LLM both failed when a call was required | — |
 | `internal_error` | 500 | unhandled exception | — |
@@ -109,6 +105,8 @@ else. A service must not catch a domain exception to hide it.
   characters and the in-process store to `IDEMPOTENCY_CACHE_SIZE` entries.
 - `POST /v1/classify` writes a `request_log` row (`request_id`, `trace_id`,
   `status`) so `POST /v1/reviews/{request_id}` can resolve it or 404.
+- `GET /v1/trace/{trace_id}` reads `trace_events` directly (not `request_log`),
+  so a refused request (422) remains traceable.
 
 ## 6. Refusals and persistence
 

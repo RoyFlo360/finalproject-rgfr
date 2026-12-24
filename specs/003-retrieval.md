@@ -1,6 +1,6 @@
 # 003 — Retrieval: hybrid vector + lexical, RRF, rerank, rate filter (M6)
 
-- **Status:** Accepted
+- **Status:** Implemented
 - **Date:** 2026-12-24
 - **Scope:** `src/customs_rag/retrieval/**`, `tests/` (retrieval)
 - **Supersedes / Superseded by:** —
@@ -80,7 +80,30 @@ reranker: Reranker, settings: Settings)`; `.search(query: str, *, variants: list
 
 ## Verification
 
-Filled after implementation.
+Verified on 2026-12-24 (commit `62c205b`): Python 3.14.3, uv 0.12.10, local
+Postgres 16.2 + pgvector 0.6.2 at `127.0.0.1:55432`.
+
+| Command | Result |
+| --- | --- |
+| `uv run ruff check .` | All checks passed! |
+| `uv run pytest -q` | 498 passed, 7 skipped (opt-in only) |
+| `TEST_DATABASE_URL=postgresql+psycopg://postgres@127.0.0.1:55432/customs_test uv run pytest -q -m postgres` | 5 passed |
+| `uv run pytest -q -m smoke` | 8 passed |
+| `uv run python scripts/e2e_no_llm.py` | 22 checks passed, 0 failed |
+
+E2E without chat-LLM calls (`FakeLLMClient`, real OpenAI query embeddings, real
+Postgres corpus): `04021001` / `0402100100` returned as top-1 with confidence
+0.7201 (`medium`), citations carried provenance, the rate-filter path returned
+candidates without embedding, and an off-topic query returned 422 `out_of_scope`
+with zero LLM calls.
+
+Deviation fixed after the real-corpus run: lexical search is the OR of the
+Spanish lexemes (`tsvector_to_array` + ` || ' | '` → `to_tsquery`),
+ranked with `ts_rank_cd`; `websearch_to_tsquery` ANDed every term and returned
+zero hits for natural-language queries.
+
+Not verified: a GitHub Actions run; live chat-LLM provider calls (user runs
+them via the UI).
 
 ## Follow-ups
 

@@ -6,11 +6,11 @@ its status. A superseded spec stays in the list.
 | Spec | Title | Status |
 | --- | --- | --- |
 | [001](../specs/001-repo-skeleton.md) | Repository skeleton, config, health, container stack, CI (M1) | Implemented |
-| [002](../specs/002-corpus-ingestion.md) | Corpus ingestion: extract â†’ clean â†’ normalize â†’ validate â†’ reconcile â†’ chunk â†’ embed â†’ index (M2â€“M5) | Accepted |
-| [003](../specs/003-retrieval.md) | Retrieval: hybrid vector + lexical, RRF, rerank, rate filter (M6) | Accepted |
-| [004](../specs/004-classification-api.md) | Classification: scope gate, query processing, grounded generation, confidence, citations, guardrails, API (M7â€“M8) | Accepted |
-| [005](../specs/005-chat-reviews-observability.md) | Chat persistence, reviews, trace, ingestion/review endpoints (M10â€“M11) | Accepted |
-| [006](../specs/006-ui-evals.md) | JS web UI (M10) and golden-set evals (M9) | Accepted |
+| [002](../specs/002-corpus-ingestion.md) | Corpus ingestion: extract â†’ clean â†’ normalize â†’ validate â†’ reconcile â†’ chunk â†’ embed â†’ index (M2â€“M5) | Implemented |
+| [003](../specs/003-retrieval.md) | Retrieval: hybrid vector + lexical, RRF, rerank, rate filter (M6) | Implemented |
+| [004](../specs/004-classification-api.md) | Classification: scope gate, query processing, grounded generation, confidence, citations, guardrails, API (M7â€“M8) | Implemented |
+| [005](../specs/005-chat-reviews-observability.md) | Chat persistence, reviews, trace, ingestion/review endpoints (M10â€“M11) | Implemented |
+| [006](../specs/006-ui-evals.md) | JS web UI (M10) and golden-set evals (M9) | Implemented |
 
 ## Decision log (non-spec)
 

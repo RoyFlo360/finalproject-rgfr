@@ -26,7 +26,7 @@ from `pyproject.toml`.
 | `pgvector` | `>=0.3` | 0.5.1 | `vector(1536)` column and operators |
 | `redis` | `>=5.0` | 8.2.1 | readiness probe and cache |
 | `structlog` | `>=24.1` | 26.1.0 | structured logging |
-| `jinja2` | `>=3.1` | 3.1.6 | prompt templates (PLANNED loader exists) |
+| `jinja2` | `>=3.1` | 3.1.6 | prompt templates (`src/customs_rag/shared/prompt_loader.py`) |
 | `duckdb` | `>=1.0` | 2.0.1 | read-only snapshot source |
 | `pypdf` | `>=5.0` | 7.4.2 | PDF extraction and GIR parsing |
 | `python-docx` | `>=1.1` | 1.2.0 | DOCX extraction |

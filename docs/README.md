@@ -6,58 +6,64 @@ decision specs are in [`specs/`](../specs/README.md).
 
 A document is marked **implemented** when it describes code that exists, and
 **PLANNED — not yet implemented** when it describes a subsystem whose spec is
-accepted but whose code has not landed. Current milestone: M1 (skeleton,
-config, health, migrations baseline, CI); specs 002–006 are accepted and their
-subsystems are PLANNED.
+accepted but whose code has not landed. Current state: milestones M1–M11 are
+implemented (specs 001–006); the corpus is ingested into Postgres, the API
+routers, JS UI and evals exist. Remaining PLANNED items: Logfire export, the
+Redis cache, the reranker enabled by default, review-decision feedback into the
+golden set, and the mutation and performance CI jobs. Real `docker compose up`
+is unverified on this host.
 
 ## Reading order
 
 1. [`architecture.md`](architecture.md) — modules, one-way dependencies, ports
    and adapters, composition root, request path, container view, CORS,
-   correlation ids. **Implemented (M1)** with PLANNED sections marked.
+   correlation ids. **Implemented**.
 2. [`data-model.md`](data-model.md) — Postgres/pgvector schema, chunk metadata
-   contract, provenance. **PLANNED** (contracts pinned).
+   contract, provenance. **Implemented** (migrations `0002_corpus`,
+   `0003_conversations`).
 3. [`pipeline.md`](pipeline.md) — the eight-stage ingestion pipeline, cleaning
-   routes, replace/append, GIR extraction. **PLANNED**.
+   routes, replace/append, GIR extraction. **Implemented**.
 4. [`chunking.md`](chunking.md) — `hierarchical_structural` strategy, all
-   levels, text format, metadata, chunk ids. **PLANNED**.
+   levels, text format, metadata, chunk ids. **Implemented**.
 5. [`retrieval.md`](retrieval.md) — hybrid search, RRF, optional rerank, rate
-   filter path, degradation. **PLANNED** (port contract implemented).
+   filter path, degradation. **Implemented** (reranker off by default).
 6. [`classification.md`](classification.md) — scope gate, query processing,
    confidence rubric, abstention, citations, guardrails, answer statuses.
-   **PLANNED** (schemas and ports implemented).
+   **Implemented**.
 7. [`data-flows.md`](data-flows.md) — ingestion, classify, chat and
-   degradation flows. **PLANNED**.
+   degradation flows. **Implemented**.
 8. [`observability.md`](observability.md) — structlog, trace events, Logfire
-   redaction, metrics. Logging and correlation **implemented**; the rest
+   redaction, metrics. Logging, correlation, events and the Postgres trace sink
+   are **implemented**; Logfire export and the metrics/usage ledger are
    **PLANNED**.
 9. [`operations.md`](operations.md) — local run, Postgres, compose, migrations,
-   ingestion, settings. **Implemented (M1)** with PLANNED sections marked.
+   ingestion, settings. **Implemented**.
 10. [`technologies.md`](technologies.md) — dependencies, models, prices, caps.
     **Implemented** (current `pyproject.toml`).
 11. [`migration.md`](migration.md) — what is taken from `arancel-mx` and
     `master_ai_engineering_lidr`, deviations, attribution. **Implemented**
-    (record); code copies are **PLANNED**.
+    (record); code copies are **implemented** (see deviations).
 12. [`glossary.md`](glossary.md) — terms and concepts. **Implemented**.
 
 ## Index
 
 | Document | What it covers | State |
 | --- | --- | --- |
-| [`architecture.md`](architecture.md) | modules, dependencies, ports, request path, containers, CORS, correlation | implemented (M1) + planned sections |
-| [`data-model.md`](data-model.md) | Postgres schema, vector/FTS indexes, chunk metadata contract, provenance | PLANNED |
-| [`data-flows.md`](data-flows.md) | ingestion, classify, chat, review/trace flows and the degradation matrix | PLANNED |
-| [`pipeline.md`](pipeline.md) | extract → clean → normalize → validate → reconcile → chunk → embed → index | PLANNED |
-| [`chunking.md`](chunking.md) | strategy, text format, metadata keys, chunk ids, uploads | PLANNED |
-| [`retrieval.md`](retrieval.md) | vector + lexical SQL, RRF, rerank, rate filter, degradation | PLANNED |
-| [`classification.md`](classification.md) | scope gate, query processing, confidence, abstention, citations, guardrails | PLANNED |
-| [`observability.md`](observability.md) | structlog, trace events, never-logged, Logfire, metrics | logging implemented; rest PLANNED |
-| [`operations.md`](operations.md) | local run, Postgres, compose, migrations, ingestion, settings | implemented (M1) + planned sections |
+| [`architecture.md`](architecture.md) | modules, dependencies, ports, request path, containers, CORS, correlation | implemented |
+| [`data-model.md`](data-model.md) | Postgres schema, vector/FTS indexes, chunk metadata contract, provenance | implemented |
+| [`data-flows.md`](data-flows.md) | ingestion, classify, chat, review/trace flows and the degradation matrix | implemented |
+| [`pipeline.md`](pipeline.md) | extract → clean → normalize → validate → reconcile → chunk → embed → index | implemented |
+| [`chunking.md`](chunking.md) | strategy, text format, metadata keys, chunk ids, uploads | implemented |
+| [`retrieval.md`](retrieval.md) | vector + lexical SQL, RRF, rerank, rate filter, degradation | implemented |
+| [`classification.md`](classification.md) | scope gate, query processing, confidence, abstention, citations, guardrails | implemented |
+| [`observability.md`](observability.md) | structlog, trace events, never-logged, Logfire, metrics | logging, events and trace sink implemented; Logfire, usage ledger and metrics PLANNED |
+| [`operations.md`](operations.md) | local run, Postgres, compose, migrations, ingestion, settings | implemented |
 | [`technologies.md`](technologies.md) | dependencies, models, prices, limits | implemented |
 | [`migration.md`](migration.md) | reference projects, DuckDB contract, GIR pages, deviations, NOTICE | implemented (record) |
 | [`glossary.md`](glossary.md) | terms and concepts | implemented |
 | [`decisions.md`](decisions.md) | spec index and the decision log | implemented |
-| [`0000-template.md`](decisions/0000-template.md) | decision record template | template |
+| [ui-consumed-routes.json](contract/ui-consumed-routes.json) | UI-consumed `{method, path}` list, checked by `scripts/check_contract.py` | implemented |
+| [0000-template.md](decisions/0000-template.md) | decision record template | template |
 
 ## Sourcing note
 

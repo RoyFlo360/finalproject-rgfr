@@ -142,8 +142,9 @@ governs logs and export, not the database record.
 ## 9. SQL and input handling
 
 - All SQL uses bound parameters; user text is never interpolated.
-- Lexical search goes through `websearch_to_tsquery`, not a hand-built
-  tsquery.
+- Lexical search builds its tsquery server-side from the bound query
+  parameter (`tsvector_to_array(to_tsvector('spanish', :q))` joined with ` | `
+  into `to_tsquery`), never by string interpolation of user text.
 - Path and id parameters are validated by type and matched against stored ids;
   unknown ids return 404 `not_found`.
 - JSONB filters are built from typed fields (`RateFilter`), not from raw

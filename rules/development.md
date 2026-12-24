@@ -7,9 +7,10 @@ How to place code, wire dependencies and add a route. Prescriptive: a change
 
 - Package root: `src/customs_rag/`. Tests: `tests/`.
 - Modules (plan Â§4.0): `shared`, `observability`, `api`, `corpus`, `retrieval`,
-  `classification`, `ui`, `evals`, `prompts/`. M1 created `shared`,
-  `observability`, `api`, a placeholder `ui/`, the v1 prompts and the pinned
-  `schemas.py`/`ports.py` of `corpus`, `retrieval` and `classification`.
+  `classification`, `ui`, `evals`, `prompts/`. All are implemented (M1–M11);
+  `corpus`, `retrieval` and `classification` follow the ports-and-adapters
+  layout with `ports.py`, `schemas.py`, `fakes.py`, `adapters/` (or
+  `llm_adapters.py`) and a Postgres `repository.py`.
 - One-way imports: `api` â†’ modules; `classification` â†’ `retrieval` â†’ `corpus`;
   `observability` and `shared` import nothing from `api` or feature modules;
   `corpus` never imports `retrieval` or `classification`. A module imports
@@ -127,8 +128,9 @@ domain exception lands with its mapping row here and in `rules/api.md`.
 - One revision per schema change; `alembic upgrade head` and `downgrade` must
   pass on a temporary SQLite database in the suite. Postgres-only DDL (vector
   column, HNSW, GIN) is guarded so SQLite stays green.
-- Migration revisions: `0001_baseline` (implemented), `0002_corpus` and
-  `0003_conversations_reviews_traces` (PLANNED).
+- Migration revisions: `0001_baseline`, `0002_corpus` and `0003_conversations`
+  (file `alembic/versions/0003_conversations_reviews_traces.py`). Revision ids
+  must stay within 32 characters (Alembic `version_num` is `varchar(32)`).
 
 ## 11. Code style
 

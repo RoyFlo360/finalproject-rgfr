@@ -1,9 +1,11 @@
 ﻿# Operations
 
 Local development, container stack, migrations, ingestion and configuration.
-M1 is implemented: the app factory, health probes, compose stack, Alembic
-baseline and the hermetic suite. The ingestion, retrieval and classification
-endpoints are PLANNED — not yet implemented (M2–M12).
+M1–M11 are implemented: the app factory, health probes, compose stack, Alembic
+migrations `0001_baseline` → `0002_corpus` → `0003_conversations`, the API
+routers, the JS UI and the evals. Real `docker compose up` is unverified on this
+host (Docker Desktop fails to start); the local workflow uses a bundled
+Postgres + pgvector instead (see "Local Postgres + pgvector").
 
 ## Local run
 
@@ -42,24 +44,38 @@ markers are skipped unless their prerequisite is set:
 | `live_llm` | `RAG_LIVE_LLM=1` and a real provider key |
 | `ui` | `PLAYWRIGHT_UI=1` and a running server |
 
-The baseline hermetic suite count at the start of M2 is 65 tests. See
-`rules/qa.md`.
+The current hermetic suite count is 498 tests (`uv run pytest -q` → 498 passed,
+7 skipped; the skips are opt-in: 4 `@postgres` in
+`tests/integration/test_migrations_0002.py`, 1 `@postgres` in
+`tests/integration/test_postgres_store.py`, 2 `@ui`). See `rules/qa.md`.
 
 ## Local Postgres + pgvector
 
+This host has no working Docker, so the local database is a bundled Postgres
+16.2 + pgvector 0.6.2 listening on `127.0.0.1:55432`. Point `.env` at it:
+
+```bash
+DATABASE_URL=postgresql+psycopg://postgres@127.0.0.1:55432/customs
+```
+
 To run `@postgres` tests or work against the real schema locally:
+
+```powershell
+$env:DATABASE_URL = "postgresql+psycopg://postgres@127.0.0.1:55432/customs"
+$env:TEST_DATABASE_URL = "postgresql+psycopg://postgres@127.0.0.1:55432/customs_test"
+uv run alembic upgrade head
+uv run pytest -q -m postgres
+```
+
+(`$env:` is PowerShell; in bash use `export`.) `TEST_DATABASE_URL` is only read
+by the test fixtures; the application never uses it. On a host with Docker, a
+container works too:
 
 ```bash
 docker run -d --name customs-pg -p 5432:5432 \
   -e POSTGRES_USER=customs -e POSTGRES_PASSWORD=customs -e POSTGRES_DB=customs \
   pgvector/pgvector:pg16
-$env:DATABASE_URL = "postgresql+psycopg://customs:customs@localhost:5432/customs"
-$env:TEST_DATABASE_URL = $env:DATABASE_URL
-uv run alembic upgrade head
 ```
-
-(`$env:` is PowerShell; in bash use `export`.) `TEST_DATABASE_URL` is only read
-by the test fixtures; the application never uses it.
 
 ## Container stack
 
@@ -72,7 +88,11 @@ by the test fixtures; the application never uses it.
 | `api` | `customs-rag:local` (built here) | `127.0.0.1:8000` | `GET /v1/health` | entrypoint runs migrations |
 | `web` | `customs-rag:local` (same tag) | `${WEB_PORT:-8501}` | `GET /` | static UI server; `RUN_MIGRATIONS=false` |
 
-Validate without starting: `docker compose config --quiet`. The `api` service
+Validate without starting: `docker compose config --quiet`. Docker Desktop
+failed to start on the development host (a `ProgramData` known-folder error), so
+compose is validated only via `docker compose config --quiet` and
+`tests/test_docker_setup.py`; a real `docker compose up` smoke is still
+unverified. The `api` service
 overrides `DATABASE_URL` (`postgresql+psycopg://customs:customs@postgres:5432/customs`)
 and `REDIS_URL` (`redis://redis:6379`); both publish no host port.
 `docker compose logs -f api` follows the API. `docker compose down` stops the
@@ -83,23 +103,37 @@ stack; add `-v` to remove the Postgres volume.
 - `alembic upgrade head` runs in the container entrypoint unless
   `RUN_MIGRATIONS=false` (the `web` service sets it). Locally:
   `uv run alembic upgrade head`. Alembic reads `DATABASE_URL` from `Settings`.
-- `0001_baseline` (implemented) is empty.
-- `0002_corpus` (PLANNED) creates `dataset_snapshots`, `documents`, `chunks`,
+- `0001_baseline` is empty.
+- `0002_corpus` creates `dataset_snapshots`, `documents`, `chunks`,
   `corpus_lexicon`, `ingest_runs`, extension `vector`, the HNSW index and the
   GIN indexes (Postgres only).
-- `0003_conversations` (PLANNED) creates `conversations`,
-  `conversation_messages`, `review_decisions`, `trace_events`, `request_log`.
-- Both revisions must upgrade and downgrade cleanly; migration tests run on a
+- `0003_conversations` (file `alembic/versions/0003_conversations_reviews_traces.py`)
+  creates `conversations`, `conversation_messages`, `review_decisions`,
+  `trace_events`, `request_log`. The revision id is `0003_conversations`
+  (shortened: the 33-character file-derived id exceeded Alembic's
+  `varchar(32)` `version_num` on Postgres).
+- All revisions upgrade and downgrade cleanly; migration tests run on a
   temporary SQLite database, with Postgres-only DDL guarded so SQLite stays
-  green.
+  green. On local Postgres `alembic upgrade head` yields 11 tables.
 
 ## Ingestion
 
-PLANNED — not yet implemented (spec 002).
+Implemented (spec 002). Two ways to run it:
 
-- `POST /v1/ingest` with multipart `files` and form `mode=replace|append`
-  (default `append`). The pipeline runs synchronously and returns the final
-  `IngestReport` with HTTP 201 (`run_id`, `status`, `mode`, counts, stages).
+- From the command line, against the configured `DATABASE_URL`:
+
+  ```bash
+  uv run python scripts/ingest_snapshot.py [--mode replace|append] [--dry-run] [--source PATH]
+  ```
+
+  `--dry-run` counts chunks without calling OpenAI. With real embeddings this
+  script spends embedding money (`text-embedding-3-small`) outside the API.
+  The reference run: `--mode replace` → status `completed`, `duration_ms`
+  394289, 30,235 chunks (see `specs/002-corpus-ingestion.md`).
+- From the API: `POST /v1/ingest` with multipart `files` and form
+  `mode=replace|append` (default `append`). The pipeline runs synchronously in a
+  worker thread and returns the final `IngestReport` with HTTP 201 (`run_id`,
+  `status`, `mode`, counts, stages). A `.duckdb` upload runs the snapshot path.
 - `GET /v1/ingest/{id}` returns the run report; `GET /v1/ingest?limit=20`
   returns recent runs; `GET /v1/snapshot` returns the active snapshot summary
   (404 when none).
@@ -110,6 +144,19 @@ PLANNED — not yet implemented (spec 002).
   are logged, never fatal. Default is `false`.
 - A `.duckdb` upload in `replace` mode re-embeds the whole snapshot; re-running
   the same SHA-256 returns `status="unchanged"`.
+
+## End-to-end check without chat-LLM calls
+
+After ingestion, run the no-LLM end-to-end script against the real Postgres
+corpus (real OpenAI embeddings for query vectors, `FakeLLMClient` for chat =
+zero chat-provider cost):
+
+```bash
+uv run python scripts/e2e_no_llm.py
+```
+
+The reference run reported 22 checks passed, 0 failed. `scripts/check_contract.py`
+checks the 11 UI-consumed routes against the OpenAPI schema.
 
 ## Settings
 
@@ -184,10 +231,8 @@ Probes are per-service in `docker-compose.yml`; there is no `HEALTHCHECK` in the
 
 ## Endpoint reference
 
-Implemented: `GET /v1/health`, `GET /v1/health/ready`.
-
-PLANNED — not yet implemented: `POST /v1/classify`, `POST /v1/ingest`,
-`GET /v1/ingest/{id}`, `GET /v1/ingest`, `GET /v1/snapshot`,
+Implemented: `GET /v1/health`, `GET /v1/health/ready`, `POST /v1/classify`,
+`POST /v1/ingest`, `GET /v1/ingest/{id}`, `GET /v1/ingest`, `GET /v1/snapshot`,
 `GET /v1/chunks/{id}`, `GET /v1/trace/{trace_id}`,
 `POST /v1/reviews/{request_id}`, `POST /v1/conversations`,
 `GET /v1/conversations`, `GET /v1/conversations/{id}`,
@@ -195,8 +240,9 @@ PLANNED — not yet implemented: `POST /v1/classify`, `POST /v1/ingest`,
 
 ## Web UI
 
-The `web` service serves `ui/index.html` today: a placeholder page stating the
-real UI arrives in M10. The production UI (vanilla ES modules, two tabs,
-Customs Helper and Admin Panel) is PLANNED — not yet implemented; the API base
-defaults to `http://localhost:8000` and is overridden with `?api=` or
-`window.CUSTOMS_API_BASE`.
+The `web` service serves `ui/index.html`: the production UI (vanilla ES modules,
+two tabs, Customs Helper and Admin Panel) is implemented in `ui/app.js`,
+`ui/api.js` and `ui/app.css`. The API base defaults to `http://localhost:8000`
+and is overridden with `?api=` or `window.CUSTOMS_API_BASE`. The UI was verified
+with headless Chrome against a stub API; the Playwright `@ui` suite is skipped
+without `PLAYWRIGHT_UI=1` and has not been run here.

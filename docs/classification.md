@@ -3,11 +3,13 @@
 The classification subsystem turns a natural-language product description into
 the answer contract of plan §4.11: a scope verdict, a reformulation, ranked
 evidence, a grounded answer with justification steps and citations, a
-deterministic confidence score, an abstention path and guardrails. Everything
-here is PLANNED — not yet implemented; the request/response models are
-implemented in `src/customs_rag/classification/schemas.py` and the `LLMClient`,
-`TraceSink`, `LLMResult` and `GateDecision` types in
-`src/customs_rag/classification/ports.py`.
+deterministic confidence score, an abstention path and guardrails. It is
+implemented in `src/customs_rag/classification/` (`scope_gate.py`,
+`query_processing.py`, `service.py`, `confidence.py`, `guardrails.py`,
+`llm_adapters.py`, `repository.py`, `fakes.py`) with the request/response models
+in `src/customs_rag/classification/schemas.py` and the port types in
+`src/customs_rag/classification/ports.py`; the router is
+`src/customs_rag/api/routers/classify.py`.
 
 The RAG output is decision support for a human reviewer. It is never a legal
 determination; every response carries the disclaimer in `review.disclaimer`.
@@ -155,7 +157,10 @@ customs signal or product grounding is present.
 ## Retrieval step
 
 The reformulated query and its variants go through `RetrievalService.search`
-(see `docs/retrieval.md`). Empty candidates → `status="no_evidence"` and the
+(see `docs/retrieval.md`). Within that search the lexical arm is OR over the
+Spanish lexemes of the query with `ts_rank_cd` (not `websearch_to_tsquery`,
+which ANDed every term and returned zero hits for natural-language queries).
+Empty candidates → `status="no_evidence"` and the
 pipeline stops before generation. With a `rate_filter`, the rate filter path
 returns candidates without embedding.
 
@@ -196,17 +201,20 @@ score = 0.40 * retrieval_similarity
       + 0.15 * evidence_coverage
 ```
 
-- `retrieval_similarity` — mean normalized fused score of the top-k, clipped
-  to 0..1.
-- `rerank_score` — reranker score when reranking is on; otherwise the
-  normalized fused score of the top candidate.
-- `candidate_agreement` — `1 - (top1 - top2) / top1` when at least two
-  candidates exist, else 0.5.
+- `retrieval_similarity` — the **maximum best-candidate vector similarity**
+  (cosine similarity of the top vector hit), clamped to 0..1. It is not a mean
+  over the top-k: averaging dragged a correct top-1 hit (cosine 0.60) down to
+  0.48 and abstained.
+- `rerank_score` — the top rerank score when reranking produced one; otherwise
+  the same best-candidate similarity.
+- `candidate_agreement` — computed from the sorted vector scores of the top-2
+  candidates: `1 - (top1 - top2) / top1`, clamped to 0..1, when at least two
+  candidates have a vector score; else 0.5.
 - `evidence_coverage` — cited evidence / required evidence (1.0 when every
   step cites an existing chunk).
 - Components clamped to 0..1; score rounded to 4 decimal places.
 
-Bands:
+Bands (unchanged):
 
 | Score | Band |
 | --- | --- |
@@ -289,9 +297,19 @@ export, not the database record.
 
 ## What exists today
 
-PLANNED — not yet implemented: `scope_gate`, `query_processing`, `service`,
-`confidence`, `guardrails`, `llm_adapters`, `fakes`, the classification
-repository, and the `classification` router. Implemented: `schemas.py` and
-`ports.py` in `src/customs_rag/classification/`, the normalization helpers in
-`src/customs_rag/shared/text.py`, the prompt loader and the three v1 prompt
-sets.
+Implemented: `scope_gate.py`, `query_processing.py`, `service.py`,
+`confidence.py`, `guardrails.py`, `llm_adapters.py`, `fakes.py`, `models.py`,
+`repository.py`, `schemas.py` and `ports.py` in `src/customs_rag/classification/`,
+the `classification` router (`src/customs_rag/api/routers/classify.py`), the
+normalization helpers in `src/customs_rag/shared/text.py`, the prompt loader and
+the three v1 prompt sets. Service factories are process singletons so the
+idempotency cache and the scope-classifier cache persist across requests.
+
+Verified evidence (498 hermetic tests, 5 `@postgres`, 8 smoke, 22/22 e2e
+checks) is in `specs/004-classification-api.md`.
+
+## Review feedback (PLANNED)
+
+Reviewer decisions are persisted in `review_decisions` through
+`POST /v1/reviews/{request_id}`. Feeding review decisions back into the golden
+set automatically is PLANNED — not yet implemented.
