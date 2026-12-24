@@ -101,18 +101,26 @@ class PostgresChunkSearcher:
         limit: int,
         filters: dict[str, Any] | None = None,
     ) -> list[ScoredChunk]:
+        """OR-lexical search over Spanish FTS.
+
+        ``websearch_to_tsquery`` ANDs every term, so a natural-language query
+        ("leche en polvo descremada para importar") matched nothing. The query
+        is instead expanded to the OR of its Spanish lexemes (accent-folded,
+        stop-words dropped by ``to_tsvector``), ranked with ``ts_rank_cd``.
+        """
         params: dict[str, Any] = {"q": query, "limit": int(limit)}
         filter_sql = ""
         if filters:
             filter_sql = " AND c.metadata @> CAST(:filters AS jsonb)"
             params["filters"] = json.dumps(filters)
         sql = text(
+            "WITH lex AS (SELECT to_tsquery('spanish', array_to_string("
+            "tsvector_to_array(to_tsvector('spanish', :q)), ' | ')) AS query) "
             "SELECT c.id AS chunk_id, c.document_id AS document_id, c.text AS text, "
             "c.metadata AS metadata, "
-            "ts_rank_cd(c.content_tsv, websearch_to_tsquery('spanish', :q)) AS score "
-            "FROM chunks c JOIN documents d ON d.id = c.document_id "
-            "WHERE c.content_tsv @@ websearch_to_tsquery('spanish', :q) "
-            f"AND d.snapshot_id = {_ACTIVE_SNAPSHOT}{filter_sql} "
+            "ts_rank_cd(c.content_tsv, lex.query) AS score "
+            "FROM chunks c JOIN documents d ON d.id = c.document_id, lex "
+            f"WHERE c.content_tsv @@ lex.query AND d.snapshot_id = {_ACTIVE_SNAPSHOT}{filter_sql} "
             "ORDER BY score DESC, c.id ASC "
             "LIMIT :limit"
         )

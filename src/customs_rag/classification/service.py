@@ -71,6 +71,13 @@ def _int_or_none(value: Any) -> int | None:
         return None
 
 
+def _clamp01(value: float | None) -> float:
+    """Clamp a similarity score to [0, 1]; None becomes 0.0."""
+    if value is None:
+        return 0.0
+    return max(0.0, min(1.0, float(value)))
+
+
 def _rates_from(meta: dict[str, Any]) -> RatesInfo | None:
     if not any(key in meta for key in _RATE_KEYS):
         return None
@@ -158,7 +165,8 @@ def _related(
         kind = str(meta.get("kind") or "")
         citation_id = citation_ids.get(chunk.chunk_id)
         if kind == "nom_requirement":
-            if result_code is None or str(meta.get("fraction8") or "") != result_code:
+            nom_code = str(meta.get("fraction8") or meta.get("code") or "")
+            if result_code is None or not nom_code or not str(result_code).startswith(nom_code):
                 continue
             noms.append(
                 NomRequirement(
@@ -452,17 +460,25 @@ class ClassificationService:
         )
 
         with_vector = [
-            chunk.vector_score if chunk.vector_score is not None else chunk.score
-            for chunk in chunks
+            _clamp01(chunk.vector_score) for chunk in chunks if chunk.vector_score is not None
         ]
-        retrieval_similarity = sum(with_vector) / len(with_vector) if with_vector else 0.0
-        rerank_score = (
-            chunks[0].rerank_score if chunks[0].rerank_score is not None else chunks[0].score
+        if not with_vector:
+            with_vector = [_clamp01(chunk.score) for chunk in chunks]
+        # The evidence signal is the similarity of the best candidate: averaging
+        # over all top-k candidates mixes in low-similarity noise and drags a
+        # confident hit below the abstention threshold (observed on the real
+        # corpus: top-1 cosine 0.60, top-k mean 0.45 -> abstained).
+        retrieval_similarity = max(with_vector) if with_vector else 0.0
+        top_rerank = next(
+            (c.rerank_score for c in chunks if c.rerank_score is not None), None
         )
-        top1 = float(chunks[0].score or 0.0)
-        if len(chunks) >= 2 and top1 > 0:
-            top2 = float(chunks[1].score or 0.0)
-            candidate_agreement = max(0.0, min(1.0, 1.0 - (top1 - top2) / top1))
+        rerank_score = (
+            _clamp01(top_rerank) if top_rerank is not None else retrieval_similarity
+        )
+        ordered = sorted(with_vector, reverse=True)
+        top_vector = ordered[0] if ordered else 0.0
+        if len(ordered) >= 2 and top_vector > 0:
+            candidate_agreement = max(0.0, min(1.0, 1.0 - (top_vector - ordered[1]) / top_vector))
         else:
             candidate_agreement = 0.5
         threshold = settings.ABSTENTION_THRESHOLD

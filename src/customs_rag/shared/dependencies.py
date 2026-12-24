@@ -23,6 +23,21 @@ Probe = Callable[[], tuple[bool, str]]
 _LOCK = threading.RLock()
 _ENGINES: dict[str, Engine] = {}
 _LEXICON_TTL_SECONDS = 60.0
+_SINGLETONS: dict[str, object] = {}
+
+
+def _cached(key: str, build: Callable[[], object]) -> object:
+    """Return the process-level singleton for ``key``, building it once.
+
+    The service-level factories must be singletons: ``ClassificationService``
+    holds the idempotency replay cache and the scope-gate classifier cache; a
+    fresh instance per request would make both caches useless in production
+    (observed: every ambiguous query paid the classifier).
+    """
+    with _LOCK:
+        if key not in _SINGLETONS:
+            _SINGLETONS[key] = build()
+        return _SINGLETONS[key]
 
 
 def get_engine() -> Engine:
@@ -43,11 +58,12 @@ def get_session_factory() -> sessionmaker[Session]:
 
 
 def reset_engines() -> None:
-    """Dispose and forget cached engines (tests and settings changes)."""
+    """Dispose and forget cached engines and singletons (tests and settings changes)."""
     with _LOCK:
         for engine in _ENGINES.values():
             engine.dispose()
         _ENGINES.clear()
+        _SINGLETONS.clear()
 
 
 async def _probe_database() -> tuple[bool, str]:
@@ -143,22 +159,27 @@ def get_ingestion_service():
 
 
 def get_llm_client():
-    """FakeLLMClient under LLM_FAKE, otherwise the LiteLLM adapter."""
+    """FakeLLMClient under LLM_FAKE, otherwise the LiteLLM adapter (singleton)."""
     settings = get_settings()
-    if settings.LLM_FAKE:
-        from customs_rag.classification.fakes import FakeLLMClient
 
-        return FakeLLMClient()
-    from customs_rag.classification.llm_adapters import LiteLLMClient
+    def _build():
+        if settings.LLM_FAKE:
+            from customs_rag.classification.fakes import FakeLLMClient
 
-    return LiteLLMClient(settings)
+            return FakeLLMClient()
+        from customs_rag.classification.llm_adapters import LiteLLMClient
+
+        return LiteLLMClient(settings)
+
+    return _cached(f"llm:{id(settings)}", _build)
 
 
 def get_reranker():
     """The configured reranker (NoopReranker unless RERANK_ENABLED)."""
     from customs_rag.retrieval.rerank import build_reranker
 
-    return build_reranker(get_settings())
+    settings = get_settings()
+    return _cached(f"reranker:{id(settings)}", lambda: build_reranker(settings))
 
 
 def get_retrieval_service():
@@ -167,16 +188,20 @@ def get_retrieval_service():
     from customs_rag.retrieval.service import RetrievalService
 
     settings = get_settings()
-    return RetrievalService(
-        PostgresChunkSearcher(get_engine(), settings),
-        get_embedder(),
-        get_reranker(),
-        settings,
-    )
+
+    def _build():
+        return RetrievalService(
+            PostgresChunkSearcher(get_engine(), settings),
+            get_embedder(),
+            get_reranker(),
+            settings,
+        )
+
+    return _cached(f"retrieval:{id(settings)}", _build)
 
 
 def get_lexicon_provider() -> Callable[[], frozenset[str]]:
-    """Corpus lexicon reader with a 60 s in-process cache and empty fallback."""
+    """Corpus lexicon reader with a 60 s in-process cache and empty fallback (singleton)."""
     cache: dict[str, float | frozenset[str]] = {}
 
     def _lexicon() -> frozenset[str]:
@@ -195,34 +220,46 @@ def get_lexicon_provider() -> Callable[[], frozenset[str]]:
         cache["value"] = value
         return value
 
-    return _lexicon
+    return _cached(f"lexicon:{id(get_settings())}", lambda: _lexicon)
 
 
 def get_trace_sink():
     """NoopTraceSink under LLM_FAKE, otherwise the Postgres trace sink."""
     from customs_rag.classification.repository import build_trace_sink
 
-    return build_trace_sink(get_engine(), fake=get_settings().LLM_FAKE)
+    settings = get_settings()
+    return _cached(
+        f"trace:{id(settings)}",
+        lambda: build_trace_sink(get_engine(), fake=settings.LLM_FAKE),
+    )
 
 
 def get_classification_service():
-    """ClassificationService wired with retrieval, LLM, lexicon and trace sink."""
+    """ClassificationService wired with retrieval, LLM, lexicon and trace sink (singleton)."""
     from customs_rag.classification.service import ClassificationService
 
-    return ClassificationService(
-        get_retrieval_service(),
-        get_llm_client(),
-        get_settings(),
-        lexicon_provider=get_lexicon_provider(),
-        trace_sink=get_trace_sink(),
-    )
+    settings = get_settings()
+
+    def _build():
+        return ClassificationService(
+            get_retrieval_service(),
+            get_llm_client(),
+            settings,
+            lexicon_provider=get_lexicon_provider(),
+            trace_sink=get_trace_sink(),
+        )
+
+    return _cached(f"classification_service:{id(settings)}", _build)
 
 
 def get_classification_repository():
     """The Postgres classification repository over the shared engine."""
     from customs_rag.classification.repository import PostgresClassificationRepository
 
-    return PostgresClassificationRepository(get_engine())
+    return _cached(
+        f"classification_repo:{id(get_settings())}",
+        lambda: PostgresClassificationRepository(get_engine()),
+    )
 
 
 __all__ = [

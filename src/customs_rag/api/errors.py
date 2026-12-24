@@ -101,5 +101,7 @@ def register_error_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(Exception)
     async def _unhandled(request: Request, exc: Exception) -> JSONResponse:
-        log.error("unhandled_error", error_type=type(exc).__name__, error_message=str(exc))
+        # Never log the exception message: a DB or parser error can embed user
+        # input (query text) or a connection string (never-logged list).
+        log.error("unhandled_error", error_type=type(exc).__name__)
         return _error(500, "internal_error", "Error interno.")

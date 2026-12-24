@@ -50,9 +50,12 @@ _OFF_TOPIC_RECIPE = (
     r"\bhornear\b", r"\bcocinar\b", r"\bpan casero\b",
 )
 _OFF_TOPIC_DINING = (r"\bmejor restaurante\b", r"\bdonde comer\b", r"\brecomiend", r"\bpizza\b")
+# Product nouns (pastel, tacos, película) are NOT here on purpose: a product
+# description such as "pastel de cumpleaños" must not be refused before the
+# classifier. Recipe/dining phrases already carry the off-topic context.
 _OFF_TOPIC_CHITCHAT = (
-    r"\bhola\b", r"\bque tal\b", r"\bchiste\b", r"\bquien eres\b", r"\bpelicula\b",
-    r"\bpoema?s?\b", r"\bpoesia\b", r"\btacos\b", r"\bpastel\b",
+    r"\bhola\b", r"\bque tal\b", r"\bchiste\b", r"\bquien eres\b",
+    r"\bpoema?s?\b", r"\bpoesia\b",
 )
 _OFF_TOPIC_OTHER = (
     r"\btarea\b", r"\bmatematicas\b", r"\bcodigo en\b", r"\bpython\b", r"\bjavascript\b",

@@ -345,15 +345,14 @@ class PostgresClassificationRepository:
         )
 
     def get_trace(self, trace_id: str) -> TraceResponse | None:
-        """Trace events for ``trace_id``, or ``None`` when the trace is unknown."""
+        """Trace events for ``trace_id``, or ``None`` when no event exists.
+
+        Looks at ``trace_events`` directly: a refused request (422
+        ``out_of_scope``) records a ``scope_gate`` trace row but no
+        ``request_log`` entry, and plan §4.14 says refusals stay traceable.
+        """
         try:
             with self.engine.begin() as conn:
-                known = conn.execute(
-                    text("SELECT 1 FROM request_log WHERE trace_id = :trace_id"),
-                    {"trace_id": trace_id},
-                ).first()
-                if known is None:
-                    return None
                 rows = conn.execute(
                     text(
                         "SELECT stage, data, created_at FROM trace_events "
@@ -362,6 +361,8 @@ class PostgresClassificationRepository:
                     {"trace_id": trace_id},
                 ).mappings().all()
         except Exception:  # noqa: BLE001 - unknown/malformed ids are a 404, never a 500
+            return None
+        if not rows:
             return None
         return TraceResponse(
             trace_id=trace_id,

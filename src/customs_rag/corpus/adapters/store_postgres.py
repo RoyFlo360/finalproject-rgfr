@@ -89,6 +89,9 @@ def _run_dict(row: Any) -> dict[str, Any]:
         "status": row["status"],
         "stages": _as_dict({"stages": row["stages"]}).get("stages", []),
         "report": _as_dict(row["report"]),
+        "rows": int(_as_dict(row["report"]).get("rows") or 0),
+        "chunks": int(_as_dict(row["report"]).get("chunks") or 0),
+        "quarantined": int(_as_dict(row["report"]).get("quarantined") or 0),
         "error": row["error"],
         "created_at": _iso(row["created_at"]),
         "started_at": _iso(row["started_at"]),
@@ -215,6 +218,12 @@ class PostgresChunkStore:
         return _snapshot_info(row) if row is not None else None
 
     def create_snapshot(self, info: SnapshotInfo) -> SnapshotInfo:
+        """Insert a snapshot row, or update it in place when the id already exists.
+
+        ``IngestionService`` writes a placeholder row (state ``failed``) before the
+        pipeline runs and re-creates the same id with manifest counts at index time;
+        the in-memory store upserts by key, so Postgres must upsert too.
+        """
         with self.engine.begin() as conn:
             conn.execute(
                 text(
@@ -223,7 +232,13 @@ class PostgresChunkStore:
                     "chunks_count, created_at, activated_at) VALUES (:id, :dataset_version, "
                     ":schema_version, CAST(:effective_as_of AS date), :sha256, :source_path, "
                     ":state, CAST(:manifest AS jsonb), :rows_count, :chunks_count, :created_at, "
-                    "CAST(:activated_at AS timestamptz))"
+                    "CAST(:activated_at AS timestamptz)) "
+                    "ON CONFLICT (id) DO UPDATE SET dataset_version = EXCLUDED.dataset_version, "
+                    "schema_version = EXCLUDED.schema_version, "
+                    "effective_as_of = EXCLUDED.effective_as_of, sha256 = EXCLUDED.sha256, "
+                    "source_path = EXCLUDED.source_path, state = EXCLUDED.state, "
+                    "manifest = EXCLUDED.manifest, rows_count = EXCLUDED.rows_count, "
+                    "chunks_count = EXCLUDED.chunks_count"
                 ),
                 {
                     "id": info.id,
@@ -298,7 +313,21 @@ class PostgresChunkStore:
         documents: list[DocumentDraft],
         chunks: list[ChunkDraft],
     ) -> tuple[int, int]:
+        """Make ``snapshot_id`` the sole owner of the ingested document set.
+
+        Document ids are deterministic (``doc_node_<code>``), so a new dataset
+        version re-uses the same ids that the previous snapshot owns. Deleting
+        only this snapshot's rows and then inserting with ``DO NOTHING`` left the
+        new snapshot with zero documents (retrieval returned nothing). Delete
+        both this snapshot's leftovers and every incoming id, then upsert the
+        rows bound to this snapshot.
+        """
         with self.engine.begin() as conn:
+            ids = [document.id for document in documents]
+            if ids:
+                conn.execute(
+                    text("DELETE FROM documents WHERE id = ANY(:ids)"), {"ids": ids}
+                )
             conn.execute(
                 text("DELETE FROM documents WHERE snapshot_id = :id"), {"id": snapshot_id}
             )
@@ -342,7 +371,11 @@ class PostgresChunkStore:
             "source_url, source_sha256, authority, metadata, created_at) VALUES "
             "(:id, :snapshot_id, :kind, :title, :source_document_id, :source_url, "
             ":source_sha256, :authority, CAST(:metadata AS jsonb), :now) "
-            "ON CONFLICT (id) DO NOTHING"
+            "ON CONFLICT (id) DO UPDATE SET snapshot_id = EXCLUDED.snapshot_id, "
+            "kind = EXCLUDED.kind, title = EXCLUDED.title, "
+            "source_document_id = EXCLUDED.source_document_id, "
+            "source_url = EXCLUDED.source_url, source_sha256 = EXCLUDED.source_sha256, "
+            "authority = EXCLUDED.authority, metadata = EXCLUDED.metadata"
         )
         conn.execute(
             sql,
