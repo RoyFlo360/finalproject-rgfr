@@ -10,7 +10,7 @@ approved [`plan.md`](../plan.md) fixes scope.
 | --- | --- | --- |
 | [testing.md](testing.md) | **active** | writing tests, adding a suite, choosing a technique, judging a mutation run |
 | [documentation.md](documentation.md) | **active** | writing a spec, updating docs or rules, closing out a change |
-| [development.md](development.md) | planned | placing code, adding a route or a dependency factory |
+| [development.md](development.md) | **active** | placing code, adding a route or a dependency factory |
 | [pipeline.md](pipeline.md) | planned | touching stage order or the cleaning separation |
 | [data.md](data.md) | planned | loading a DuckDB/CSV/PDF snapshot, handling provenance |
 | [chunking.md](chunking.md) | planned | touching the chunk contract or a strategy |
@@ -31,7 +31,6 @@ A conflict is a defect in the lower source; fix it in the same change.
 
 ## Status
 
-The project is in planning. `testing.md` and `documentation.md` are active
-because they govern how the plan itself is written down and how the first code
-will be tested. The remaining rule files are drafted with the subsystem they
-govern.
+The project is at M1 (repository skeleton). `testing.md`, `documentation.md` and
+`development.md` are active. The remaining rule files are drafted with the
+subsystem they govern.

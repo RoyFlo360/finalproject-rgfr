@@ -5,7 +5,7 @@ its status. A superseded spec stays in the list.
 
 | Spec | Title | Status |
 | --- | --- | --- |
-| — | No specs yet. First is the repository skeleton (M1). | — |
+| [001](../specs/001-repo-skeleton.md) | Repository skeleton, config, health, container stack, CI (M1) | Implemented |
 
 ## Decision log (non-spec)
 

@@ -28,4 +28,4 @@ a changed contract is a new spec that supersedes the old one.
 
 | Spec | Title | Status |
 | --- | --- | --- |
-| — | No specs written yet. The first is M1 (repo skeleton, config, docker, health). | — |
+| [001](001-repo-skeleton.md) | Repository skeleton, config, health, container stack, CI (M1) | Implemented |

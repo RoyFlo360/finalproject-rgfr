@@ -1,0 +1,42 @@
+# NOTICE
+
+## This project
+
+customs-rag — Mexican customs classification RAG (decision support for human
+review). Original code in this repository is licensed under the Apache License
+2.0 (see LICENSE).
+
+## Reference project: arancel-mx
+
+Pipeline parsers, normalization and reconciliation code are copied and modified
+from the `arancel-mx` project (Apache License 2.0, Copyright 2026
+jccontrerasg08-cpu). Attribution and every deviation from upstream are recorded
+in `docs/migration.md` as the code is ported.
+
+arancel-mx NOTICE (reproduced):
+
+> arancel-mx
+> Copyright 2026 jccontrerasg08-cpu
+>
+> This product includes references to public tariff information published by the
+> Cámara de Diputados del H. Congreso de la Unión, the Diario Oficial de la
+> Federación, and the Secretaría de Economía/SNICE. Those documents and data
+> retain their own legal status and applicable terms. Attribution does not imply
+> endorsement by any authority.
+
+## Data
+
+The customs data snapshot (LIGIE tariff hierarchy, national notes, NOM
+requirements, GIR rules) is published by Mexican authorities and consumed
+read-only. Documents retain their own legal status; attribution does not imply
+endorsement.
+
+## Reference patterns
+
+Architectural patterns (dependency factories, health probes, test layout) were
+adapted from the author's earlier project `master_ai_engineering_lidr`; no code
+is copied from it at M1.
+
+## Dependencies
+
+Python dependencies are not vendored and retain their respective licenses.

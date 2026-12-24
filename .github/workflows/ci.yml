@@ -1,0 +1,70 @@
+name: CI
+
+on:
+  push:
+    branches: [main, final-proj-v1]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  lint-test:
+    name: Lint, hermetic tests, docs check
+    runs-on: ubuntu-latest
+    env:
+      APP_ENV: development
+      # Dummy values only: nothing in this job reaches a provider or a real database.
+      DATABASE_URL: sqlite:///var/ci.db
+      REDIS_URL: redis://localhost:6379
+      CORS_ALLOWED_ORIGINS: http://localhost:8501
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Install Python
+        run: uv python install 3.14
+
+      - name: Sync dependencies
+        run: uv sync --frozen --all-groups
+
+      - name: Lint
+        run: uv run ruff check .
+
+      - name: Hermetic test suite
+        run: uv run pytest -q
+
+      - name: Smoke subset
+        run: uv run pytest -q -m smoke
+
+  container:
+    name: Compose config and container boundary
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Install Python
+        run: uv python install 3.14
+
+      - name: Sync dependencies
+        run: uv sync --frozen --all-groups
+
+      - name: Validate compose file
+        run: docker compose config --quiet
+
+      - name: Container boundary tests
+        run: uv run pytest -q tests/test_docker_setup.py

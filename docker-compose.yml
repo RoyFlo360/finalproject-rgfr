@@ -1,0 +1,104 @@
+# The whole stack: postgres (pgvector), redis (redis-stack), api and web.
+#
+#   cp .env.example .env           # optional: add provider keys later
+#   docker compose up --build
+#   docker compose ps
+#   docker compose logs -f api
+#   docker compose down
+#
+# THE BOUNDARY (plan §4.9): `web` publishes the public port; `api` is published
+# on loopback only (127.0.0.1:8000) so the browser calls it directly with CORS
+# allow-listed. `postgres` and `redis` publish nothing.
+#
+# One image, one build: `api` owns the `build:` block; `web` consumes the same
+# tag. Because one image serves both services, health probes live HERE, per
+# service, not in the Dockerfile.
+
+x-app-image: &app-image
+  image: customs-rag:local
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: customs
+      POSTGRES_PASSWORD: customs
+      POSTGRES_DB: customs
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U customs -d customs"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  redis:
+    image: redis/redis-stack:7.4.0-v0
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
+
+  api:
+    <<: *app-image
+    build:
+      context: .
+    command: uvicorn customs_rag.api.main:create_app --factory --host 0.0.0.0 --port 8000
+    environment:
+      APP_ENV: ${APP_ENV:-development}
+      DATABASE_URL: postgresql+psycopg://customs:customs@postgres:5432/customs
+      REDIS_URL: redis://redis:6379
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:8501}
+    env_file:
+      - path: .env
+        required: false
+    ports:
+      - "127.0.0.1:8000:8000"
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://localhost:8000/v1/health')",
+        ]
+      interval: 10s
+      timeout: 5s
+      start_period: 20s
+      retries: 5
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  web:
+    <<: *app-image
+    command: python -m http.server 8501 --directory /srv/app/ui
+    environment:
+      RUN_MIGRATIONS: "false"
+    ports:
+      - "${WEB_PORT:-8501}:8501"
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://localhost:8501/')",
+        ]
+      interval: 10s
+      timeout: 5s
+      start_period: 10s
+      retries: 5
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  postgres_data:

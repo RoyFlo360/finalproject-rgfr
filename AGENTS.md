@@ -18,11 +18,8 @@ confidence score, and an abstention path.
 - **Repo:** `https://github.com/RoyFlo360/finalproject-rgfr` (origin), branch
   `main`, workspace `C:\Users\dadan\OneDrive\Documentos\ai_master\final_project`.
   The `.git` was moved here from the empty clone `../finalproject-rgfr`.
-- **State:** planning only. No application code, no `src/`, no configs, no
-  `pyproject.toml` yet. `plan.md` is draft v3 with all design questions closed.
-- **Next step:** plan approved for implementation (all §9 gaps adopted
-  2026-12-23). Start **M1 / spec 001** (repo skeleton, config, docker compose,
-  health, Alembic baseline, CI).
+- **State:** M1 implemented (spec 001) on branch `final-proj-v1`; application code exists under `src/customs_rag/`.
+- **Next step:** commit M1; then M2 (extraction, cleaning, normalization/validation/reconciliation, spec 002).
 
 ## 2. Reference repositories (read-only)
 
@@ -223,15 +220,18 @@ are stripped by the output guardrail.
   §4.12 review record, §4.13 legacy cross-cutting practices + gotchas
   discipline, **§4.14 domain-scope gate**, migration, milestones M0–M12,
   decisions log (§7), closed open-questions (§8), gaps (§9).
-- `mockups/` — UI design references (not app code, not committed yet):
+- `mockups/` — UI design references (committed in `fadc430`):
   `05-estacion-v2.html` + `v2/app.css` + `v2/app.js` are the **final** UI
   mockup (two tabs, chats sidebar, Design C «Pestañas», Admin preferences,
   dark/light); `05-answer-styles.html` shows the three answer-card designs
   (A, B, C); `01`–`04`, `05-estacion-clasificacion.html`, `index.html`,
   `shared/*` are frozen history and must not be modified.
-- `docs/README.md`, `docs/decisions.md`, `docs/decisions/0000-template.md`.
-- `rules/README.md`, `rules/testing.md`, `rules/documentation.md`.
-- `specs/README.md`, `specs/TEMPLATE.md`.
+- `docs/README.md`, `docs/decisions.md`, `docs/decisions/0000-template.md`, `docs/architecture.md`, `docs/operations.md`.
+- `rules/README.md`, `rules/testing.md`, `rules/documentation.md`, `rules/development.md`.
+- `specs/README.md`, `specs/TEMPLATE.md`, `specs/001-repo-skeleton.md` (Implemented).
+- Code (M1): `pyproject.toml`, `uv.lock`, `.python-version`, `src/customs_rag/` (`shared`, `observability`, `api`), `alembic.ini`, `alembic/`, `ui/index.html` (placeholder), `tests/`.
+- Container/CI: `Dockerfile`, `docker-compose.yml`, `docker-entrypoint.sh`, `.dockerignore`, `.github/workflows/ci.yml`.
+- Repo hygiene: `README.md`, `LICENSE` (Apache-2.0), `NOTICE`, `.env.example`.
 - `.codewhale/instructions.md` — project instructions (read `plan.md` first,
   reference repos read-only, no code before approval, spec-first).
 - `AGENTS.md` — this file.
@@ -278,6 +278,9 @@ enforces it. Rule of thumb: if it can bite twice, it becomes a gotcha.
 5. **A mutated default reaches a real model.** In mutation runs and hermetic
    tests, an autouse fixture stubs the dependency factories; the real model is
    only reachable behind `RAG_LIVE_LLM=1`.
+6. **`alembic downgrade base` leaves an empty `alembic_version` table.** Asserting
+   the table is gone fails; assert its rows are empty instead. Enforced by
+   `tests/integration/test_migrations.py`.
 
 ## 8. Open items
 
@@ -289,8 +292,8 @@ UI questions were settled 2026-12-24:
    `conversation_messages` in the existing `postgres` service, with the chat
    endpoints in `plan.md` §4.15. The mockup's `localStorage` is mockup-only.
 
-M10 can be specced. Start **M1 / spec 001**: repo skeleton, config, docker
-compose, health, Alembic baseline, CI (lint, hermetic pytest, docs link check).
+M10 can be specced. **M1 is implemented (spec 001)**: repo skeleton, config,
+health probes, compose stack, Alembic baseline, CI. Next milestone is M2.
 
 ## 9. Useful facts for verification
 
