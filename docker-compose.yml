@@ -52,9 +52,19 @@ services:
       DATABASE_URL: postgresql+psycopg://customs:customs@postgres:5432/customs
       REDIS_URL: redis://redis:6379
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:8501}
+      # First start ingests the mounted snapshot (plan §4.9); re-runs are no-ops
+      # when the active snapshot has the same SHA-256 (status "unchanged").
+      SNAPSHOT_PATH: /srv/snapshots
+      # Compose-only toggle: the host .env's AUTO_INGEST_ON_START must not shadow it.
+      AUTO_INGEST_ON_START: ${DOCKER_AUTO_INGEST_ON_START:-true}
     env_file:
       - path: .env
         required: false
+    volumes:
+      # Read-only arancel-mx snapshot directory (arancel_mx.duckdb, manifest.json,
+      # official-sources.tar.gz). Override with SNAPSHOT_HOST_PATH when the
+      # reference checkout lives elsewhere.
+      - ${SNAPSHOT_HOST_PATH:-../arancel-mx/data}:/srv/snapshots:ro
     ports:
       - "127.0.0.1:8000:8000"
     healthcheck:

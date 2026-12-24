@@ -25,13 +25,15 @@ confidence score, and an abstention path.
   into local Postgres + pgvector (30,235 chunks, all embedded; snapshot
   `snap_8a81439ca5ef`, state `active`); the 86-case golden set and migration
   `0003_conversations` exist. The no-LLM e2e passes 22/22
-  (`uv run python scripts/e2e_no_llm.py`). Suite: 498 hermetic passed,
-  7 skipped (opt-in), 5 `@postgres` passed, 8 smoke passed.
-- **Next steps:** the user runs live chat-LLM tests via the UI; real
-  `docker compose up` is unverified on this host (Docker Desktop fails to start
-  with a `ProgramData` known-folder error; compose is validated via
-  `docker compose config --quiet` and `tests/test_docker_setup.py`); Logfire
-  export and the Redis cache are not implemented.
+  (`uv run python scripts/e2e_no_llm.py`). **Docker works on this host since
+  2026-12-25:** `docker compose up --build -d` has all four services healthy,
+  migrations applied, the mounted snapshot auto-ingested on first start
+  (30,235 chunks), `/v1/snapshot` 200, `/v1/chunks/...` 200, CORS allow-list
+  and the off-topic 422 verified, web UI served on `:8501`, the `@ui` Playwright
+  smoke green (`PLAYWRIGHT_UI=1 UI_BASE_URL=http://localhost:8501`). Suite: 500
+  hermetic passed, 8 skipped (opt-in), 6 `@postgres` passed, 8 smoke passed.
+- **Next steps:** the user runs live chat-LLM tests via the UI; Logfire export
+  and the Redis cache are not implemented.
 
 ## 2. Reference repositories (read-only)
 
@@ -333,6 +335,20 @@ enforces it. Rule of thumb: if it can bite twice, it becomes a gotcha.
     rebuilt `ClassificationService` and the idempotency/scope-classifier caches
     were useless. Factories in `src/customs_rag/shared/dependencies.py` are
     process singletons.
+13. **The image build needs `README.md`, `LICENSE` and `NOTICE`.** `uv sync
+    --frozen` builds the project and reads `readme` + `license-files` from
+    `pyproject.toml`; the first `docker compose up --build` failed with
+    `failed to open file /srv/app/README.md`. The Dockerfile now copies them.
+14. **A file that exists in git but not in the image is invisible until a
+    request hits it.** `prompts/` was never COPYed into the image: the API
+    logged `PromptNotFoundError: prompt not found:
+    query_reformulation/v1/system.j2` on every consult (500), and the UI painted
+    that as "API no disponible". The Dockerfile now copies `prompts/`;
+    `tests/test_docker_setup.py` asserts `COPY prompts/ ./prompts/`.
+15. **Compose interpolation reads the host `.env`.** A host
+    `AUTO_INGEST_ON_START=false` shadowed `${AUTO_INGEST_ON_START:-true}` in
+    compose; the compose toggle is now `DOCKER_AUTO_INGEST_ON_START` so a host
+    setting can never disable first-start ingestion by accident.
 
 ## 8. Open items
 

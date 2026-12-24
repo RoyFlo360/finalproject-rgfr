@@ -91,6 +91,33 @@ def test_web_serves_the_ui_directory(services: dict) -> None:
     assert "ui" in services["web"]["command"]
 
 
+def test_api_mounts_the_snapshot_read_only_and_auto_ingests(services: dict) -> None:
+    api = services["api"]
+    assert api["environment"]["SNAPSHOT_PATH"] == "/srv/snapshots"
+    assert "AUTO_INGEST_ON_START" in api["environment"]
+    assert str(api["environment"]["AUTO_INGEST_ON_START"]).endswith("true}") or str(
+        api["environment"]["AUTO_INGEST_ON_START"]
+    ) == "true"
+    mounts = [str(v) for v in api.get("volumes", [])]
+    assert any(":/srv/snapshots:ro" in mount for mount in mounts), mounts
+
+
+def test_dockerfile_copies_project_metadata_for_the_build() -> None:
+    """``uv sync`` builds the project, which reads readme + license-files."""
+    text = DOCKERFILE.read_text(encoding="utf-8")
+    assert "COPY README.md LICENSE NOTICE" in text
+
+
+def test_dockerfile_copies_prompts_and_alembic_for_runtime() -> None:
+    """Runtime and migration assets must be in the image, not just in git."""
+    text = DOCKERFILE.read_text(encoding="utf-8")
+    assert "COPY prompts/ ./prompts/" in text
+    assert "COPY alembic/ ./alembic/" in text
+    assert "COPY ui/ ./ui/" in text
+    ignored = (ROOT / ".dockerignore").read_text(encoding="utf-8")
+    assert "prompts/" not in ignored
+
+
 def test_dockerignore_excludes_secrets_and_tests() -> None:
     ignored = {
         line.strip()

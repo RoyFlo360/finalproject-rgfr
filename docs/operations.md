@@ -3,9 +3,11 @@
 Local development, container stack, migrations, ingestion and configuration.
 M1–M11 are implemented: the app factory, health probes, compose stack, Alembic
 migrations `0001_baseline` → `0002_corpus` → `0003_conversations`, the API
-routers, the JS UI and the evals. Real `docker compose up` is unverified on this
-host (Docker Desktop fails to start); the local workflow uses a bundled
-Postgres + pgvector instead (see "Local Postgres + pgvector").
+routers, the JS UI and the evals. `docker compose up --build` was verified on
+this host on 2026-12-25: four services healthy, migrations applied, the mounted
+snapshot auto-ingested on first start (30,235 chunks), `/v1/snapshot` 200. The
+local workflow can also use a bundled Postgres + pgvector (see "Local Postgres +
+pgvector").
 
 ## Local run
 
@@ -89,10 +91,18 @@ docker run -d --name customs-pg -p 5432:5432 \
 | `web` | `customs-rag:local` (same tag) | `${WEB_PORT:-8501}` | `GET /` | static UI server; `RUN_MIGRATIONS=false` |
 
 Validate without starting: `docker compose config --quiet`. Docker Desktop
-failed to start on the development host (a `ProgramData` known-folder error), so
-compose is validated only via `docker compose config --quiet` and
-`tests/test_docker_setup.py`; a real `docker compose up` smoke is still
-unverified. The `api` service
+cannot start on every host (a `ProgramData` known-folder error was hit once on
+this host); when the daemon is up, `docker compose up --build -d` builds
+`customs-rag:local` (the Dockerfile copies `README.md`, `LICENSE`, `NOTICE` so
+the `uv sync` project build succeeds), runs migrations in the entrypoint, and
+ingests the snapshot on first start. The `api` service mounts the snapshot
+directory read-only at `/srv/snapshots` (`SNAPSHOT_HOST_PATH`, default
+`../arancel-mx/data`) and sets `SNAPSHOT_PATH=/srv/snapshots` plus
+`AUTO_INGEST_ON_START` (compose toggle `DOCKER_AUTO_INGEST_ON_START`, default
+true; a host `.env` `AUTO_INGEST_ON_START=false` does not shadow it). A first
+start with an empty Postgres volume re-embeds the whole snapshot (~6 min, 30,235
+OpenAI embedding calls); re-running the same snapshot is `unchanged`.
+`tests/test_docker_setup.py` pins the boundary as data. The `api` service
 overrides `DATABASE_URL` (`postgresql+psycopg://customs:customs@postgres:5432/customs`)
 and `REDIS_URL` (`redis://redis:6379`); both publish no host port.
 `docker compose logs -f api` follows the API. `docker compose down` stops the

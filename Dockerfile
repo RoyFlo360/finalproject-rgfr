@@ -21,8 +21,11 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 
 COPY src/ ./src/
 COPY ui/ ./ui/
+COPY prompts/ ./prompts/
 COPY alembic/ ./alembic/
 COPY alembic.ini ./
+# The project build reads readme + license-files from pyproject.toml.
+COPY README.md LICENSE NOTICE ./
 COPY docker-entrypoint.sh ./
 RUN chmod +x ./docker-entrypoint.sh
 

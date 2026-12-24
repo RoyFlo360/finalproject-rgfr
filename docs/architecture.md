@@ -239,7 +239,6 @@ PLANNED — not yet implemented: Logfire export, the Redis exact + semantic cach
 (the cache settings exist; caching is bypassed), reranking enabled by default
 (`RERANK_ENABLED=false`), review-decision feedback into the golden set, the
 Playwright UI suite execution (`@ui` tests are skipped without
-`PLAYWRIGHT_UI=1`), and the mutation/performance CI jobs. Real
-`docker compose up` is unverified on this host (Docker Desktop fails to start);
-compose is validated with `docker compose config --quiet` and
-`tests/test_docker_setup.py`.
+`PLAYWRIGHT_UI=1`), and the mutation/performance CI jobs. `docker compose up`
+was verified on 2026-12-25 (four healthy services, auto-ingest 30,235 chunks);
+`tests/test_docker_setup.py` pins the boundary as data.

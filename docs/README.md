@@ -10,8 +10,9 @@ accepted but whose code has not landed. Current state: milestones M1–M11 are
 implemented (specs 001–006); the corpus is ingested into Postgres, the API
 routers, JS UI and evals exist. Remaining PLANNED items: Logfire export, the
 Redis cache, the reranker enabled by default, review-decision feedback into the
-golden set, and the mutation and performance CI jobs. Real `docker compose up`
-is unverified on this host.
+golden set, and the mutation and performance CI jobs. `docker compose up` was
+verified on 2026-12-25 (four healthy services, migrations applied, auto-ingest
+30,235 chunks, `/v1/snapshot` 200).
 
 ## Reading order
 
