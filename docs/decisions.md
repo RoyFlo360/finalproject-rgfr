@@ -15,7 +15,8 @@ the owning subsystem is specified.
 - **2026-12-23** — Embedding model: OpenAI `text-embedding-3-small` (1536 dims,
   supports Spanish; user-confirmed).
 - **2026-12-23** — Observability stack matches the legacy RAG project:
-  structlog + Pydantic Logfire; error tracking to be selected.
+  structlog + Pydantic Logfire. No dedicated error-tracking vendor: errors are
+  structured `error` events + Logfire exception spans + `trace_events` rows.
 - **2026-12-23** — Classification stance: the RAG is decision support for human
   review; the LLM is not the decider or approver (user-approved).
 - **2026-12-23** — Chunking: all hierarchy levels (`hs2`..`nico10`).
@@ -49,10 +50,10 @@ the owning subsystem is specified.
 - **2026-12-23** — Structured extraction confirmed for v1: typed
   `ClassificationQuery` extracts product/material/use/presentation/regime etc.
   and `missing_facets[]` for vague inputs; nothing invented.
-- **2026-12-23** — Minimum query length: **15 visible characters** after
-  normalization; schema `min_length=15`; API returns 422 `query_too_short`;
-  Streamlit shows an inline error ("la consulta debe tener al menos 15
-  caracteres") before calling the API.
+- **2026-12-23** — Minimum query length: 15 visible characters (superseded
+  2026-12-24 by **10 visible characters**; schema `min_length=10`; API returns
+  422 `query_too_short` with `min_chars: 10`; UI shows an inline error «La
+  consulta debe tener al menos 10 caracteres»).
 - **2026-12-23** — Prompts: dedicated top-level `prompts/` folder,
   `prompts/<use_case>/<version>/<role>.j2`, one file per role, Jinja2 +
   `StrictUndefined`, versioned by directory, rendered by
@@ -66,10 +67,43 @@ the owning subsystem is specified.
 - **2026-12-23** — `instructor` stays optional: `LLMClient` uses native
   structured output (`response_format: json_schema`); LiteLLM handles routing
   and fallback. Add `instructor` only if validation retries become painful.
-- **2026-12-23** — No CORS for now (Streamlit calls the API server-side, no
-  browser origin); moderation is an optional input-guardrail layer behind
-  `MODERATION_ENABLED`, off by default.
+- **2026-12-23** — No CORS for now (superseded 2026-12-24: **CORS enabled**
+  with an explicit origin allow-list, no wildcard; browser JS UI calls the API
+  directly; `web` service is the public port, API on loopback); moderation is
+  an optional input-guardrail layer behind `MODERATION_ENABLED`, off by
+  default.
 - **2026-12-23** — All §9 gap defaults **adopted**: `NOTICE` at M1; upload
   limits; generic chunker for uploaded docs; endpoint list + degradation matrix;
   ~50-case golden set; reranker default; idempotency `unchanged`; transactional
   snapshot swap; M1 repo hygiene files. No open design questions remain.
+- **2026-12-24** — **UI changed from Streamlit to a JS web client** in the
+  browser. Final mockup: `mockups/05-estacion-v2.html` (with
+  `mockups/v2/app.css`, `mockups/v2/app.js`); other mockups are frozen history.
+  Tabs: **Customs Helper** (chat, costs column, chats sidebar of the last 7 days
+  named by creation date/time `DD/MM/YYYY HH:MM` without seconds; newest consult
+  expanded, older ones in a closed dropdown with a confidence chip left,
+  `Clasificación · <tema>: <consulta>` title, result description right, 34×34
+  chevron; `+ Nuevo chat`) and **Admin Panel** (snapshot, upload, 8 numbered
+  pipeline stages with arrows, run history, interface preferences). Answer card
+  is **Design C «Pestañas»** (`Resumen` / `Ruta (n)` / `Candidatos (n)`;
+  Citaciones always-visible dropdown below the tabs; candidates `Score: 91%`
+  integer; contributions left-aligned; footer disclaimer full-width; no
+  «Revisión humana: pendiente»). Confidence bands: ≥ 75 % green, 50–74 % yellow,
+  < 50 % red + blinking ⚠. Dark/light toggle; «Costos de la sesión» toggle in
+  Admin Panel. See `plan.md` §4.7.
+- **2026-12-24** — **CORS enabled** with an explicit allow-list; API loopback
+  only; `web` serves the UI.
+- **2026-12-24** — **Domain-scope gate** (`plan.md` §4.14): only customs
+  product-classification requests; off-topic (recipe, restaurant pick,
+  chit-chat) → HTTP 422 `out_of_scope`, **zero provider calls**; deterministic
+  screen first, tiny scope classifier only for ambiguous rows; refusals not
+  added to chat history or cost panel.
+- **2026-12-24** — **Minimum query length 15 → 10 visible characters**
+  (supersedes 2026-12-23).
+- **2026-12-24** — **Production UI stack = vanilla ES modules** (no build
+  step). **Chat persistence = server-side Postgres** tables `conversations` +
+  `conversation_messages` in the existing `postgres` service (no separate DB
+  service); endpoints `POST /v1/conversations`, `GET /v1/conversations?days=7`,
+  `GET /v1/conversations/{id}`, `POST /v1/conversations/{id}/messages`;
+  `POST /v1/classify` stays stateless; refused requests are not persisted.
+  `plan.md` §4.15. §8 is closed; M10 can be specced.

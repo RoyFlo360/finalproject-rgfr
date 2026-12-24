@@ -1,8 +1,8 @@
 # AGENTS.md — Cold-start context for the next agent
 
-**Read this first. Then read `plan.md` §4.0, §4.6, §4.11, §7, §9 and
+**Read this first. Then read `plan.md` §4.0, §4.6, §4.7, §4.11, §4.14, §4.15, §7, §9 and
 `rules/testing.md` + `rules/documentation.md`.** This file is the handoff from
-the planning conversation (2026-12-23). It summarizes what was decided, what was
+the planning conversation (2026-12-23, updated 2026-12-24). It summarizes what was decided, what was
 verified, and where everything lives so nothing is lost when the agent changes.
 
 ## 1. What this project is
@@ -107,22 +107,25 @@ confidence score, and an abstention path.
 | Corpus | `arancel_mx` hierarchy + national notes (266) + NOM requirements (3,305) + GIR/complementary rules + uploaded docs. |
 | Formats | XLSX, PDF, HTML, DOCX, CSV, JSON, TXT + DuckDB read-only. |
 | Ingestion | In-process background task; **auto-runs on first Docker start**; re-triggerable from UI/API; SHA-256 idempotency; replace snapshot vs append docs; failed run leaves active snapshot untouched. |
-| Storage | Postgres 16 + pgvector; HNSW default (cosine ops); JSONB metadata; FTS Spanish; tables: `documents`, `chunks`, `ingest_runs`, `dataset_snapshots`, `trace_events`, `review_decisions`. |
+| Storage | Postgres 16 + pgvector; HNSW default (cosine ops); JSONB metadata; FTS Spanish; tables: `documents`, `chunks`, `ingest_runs`, `dataset_snapshots`, `trace_events`, `review_decisions`, `conversations`, `conversation_messages` (chat persistence shares the existing `postgres` service; no separate DB). |
 | Caching | **Redis enabled** (exact + semantic, `redis/redis-stack` RediSearch) with provider prompt caching as fallback; Redis off critical path. |
 | Observability | structlog + Pydantic Logfire (same as legacy); traces persisted in Postgres **and** Logfire; no dedicated error vendor. Query text **redacted** before Logfire export. |
-| UI | Streamlit, Spanish UI, English code/docs, HTTP-only client, only published port. |
+| UI | **JS web client in the browser** (2026-12-24, replaces Streamlit), **vanilla ES modules with no build step**, Spanish UI, English code/docs; two tabs: Customs Helper + Admin Panel; final mockup `mockups/05-estacion-v2.html` (plan §4.7); `web` service is the public port, API on loopback. |
+| Chat persistence | **Server-side Postgres** (2026-12-24): `conversations` + `conversation_messages` in the existing `postgres` service; endpoints `POST /v1/conversations`, `GET /v1/conversations?days=7`, `GET /v1/conversations/{id}`, `POST /v1/conversations/{id}/messages`; `POST /v1/classify` stays stateless. Plan §4.15. |
+| CORS | **Enabled** (2026-12-24): explicit origin allow-list from settings (`CORS_ALLOWED_ORIGINS`), no wildcard; the browser calls the API directly. |
+| Domain scope | **Domain-scope gate** (plan §4.14): only customs product-classification requests. Off-topic (recipes, restaurant picks, chit-chat) → HTTP 422 `out_of_scope` with **zero provider calls**; deterministic screen first (customs signal / corpus lexicon / off-topic patterns), tiny bounded scope classifier only for ambiguous rows. Refusals are not added to chat history or the cost panel. |
 | Auth | Single-user local; no auth for now. |
 | Confidence | Deterministic rubric (retrieval similarity, rerank score, candidate agreement, evidence coverage); LLM self-report advisory only; threshold + abstention. |
 | Structured extraction | Confirmed for v1: typed `ClassificationQuery` with `missing_facets[]`; nothing invented. |
-| Query min length | **15 visible characters** after normalization; `min_length=15` in schema; API 422 `query_too_short`; UI inline error "La consulta debe tener al menos 15 caracteres". |
-| Query reformulation | Normalize → 15-char check → structured extraction → rewriting into search_query + description-level + heading-level variants + optional multi-query; **no HyDE / no invented tariff code**; fallback to cleaned text with capped confidence. |
+| Query min length | **10 visible characters** after normalization (2026-12-24, was 15); `min_length=10` in schema; API 422 `query_too_short` (`min_chars: 10`); UI inline error "La consulta debe tener al menos 10 caracteres". |
+| Query reformulation | Normalize → 10-char check → **domain-scope gate** → structured extraction → rewriting into search_query + description-level + heading-level variants + optional multi-query; **no HyDE / no invented tariff code**; fallback to cleaned text with capped confidence. |
 | Reviewer feedback | Persisted in `review_decisions`; feeds the golden set. |
 | Python | 3.14. |
 | Testing | TDD + BDD (Gherkin `.feature`, `@smoke`), white/gray/black box, BVA, decision tables, pairwise, state transition, contract, integration, e2e, Playwright UI, security + maintainability first-class, performance, regression, mutation. LLM mocked by default; live LLM behind `RAG_LIVE_LLM=1` / `@live_llm`. See `rules/testing.md`. |
 | Documentation | Every feature needs a spec in `specs/` (no spec, no code); docs/README updated in the same change. See `rules/documentation.md`. |
 | `arancel-mx` reuse | Copy code in and modify; not a dependency. |
 | Prompts | Top-level `prompts/` folder: `prompts/<use_case>/<version>/<role>.j2`, one file per role, Jinja2 + `StrictUndefined`, versioned by directory, rendered by `shared/prompt_loader.py`, `prompt_version` echoed in responses. Prompt edit = one `.j2` file change. No f-string prompts. |
-| Legacy cross-cutting practices | Adopted in `plan.md` §4.13: dependency factories + `dependency_overrides`, no import-time I/O, domain exceptions mapped in routers, `response_model` law, `/health` liveness + `/health/ready` readiness, per-service healthchecks, entrypoint migrations, usage ledger, idempotency key, Redis runtime toggles, exact+semantic cache (`log_only`), bounded retries/timeouts, input/output guardrails (moderation optional via `MODERATION_ENABLED`, off by default), no CORS (no browser client), never-logged list, input caps table, route contract check, docs link test, container boundary test, `.dockerignore`, CI job order, evals CLI, smoke script, startup validation, request_id/trace_id correlation. |
+| Legacy cross-cutting practices | Adopted in `plan.md` §4.13: dependency factories + `dependency_overrides`, no import-time I/O, domain exceptions mapped in routers, `response_model` law, `/v1/health` liveness + `/v1/health/ready` readiness, per-service healthchecks, entrypoint migrations, usage ledger, idempotency key, Redis runtime toggles, exact+semantic cache (`log_only`), bounded retries/timeouts, input/output guardrails (moderation optional via `MODERATION_ENABLED`, off by default), CORS allow-list (browser UI), never-logged list, input caps table, route contract check, docs link test, container boundary test, `.dockerignore`, CI job order, evals CLI, smoke script, startup validation, request_id/trace_id correlation. |
 
 All §9 gaps were **adopted 2026-12-23**: `NOTICE` at M1; upload limits (max
 file size, allow-list, zip-bomb guard); generic recursive/fixed chunker for
@@ -214,11 +217,18 @@ are stripped by the output guardrail.
 
 ## 5. Files in this repo (what exists now)
 
-- `plan.md` — draft v3: purpose, reference context, scope, architecture (§4.0
-  modules/ports, §4.1-4.10 pipeline/retrieval/UI/observability/docker/ingest),
-  §4.11 answer contract, §4.12 review record, §4.13 legacy cross-cutting
-  practices + gotchas discipline, migration, milestones M0–M12, decisions log
-  (§7), gaps (§9).
+- `plan.md` — draft v3 + 2026-12-24 updates: purpose, reference context,
+  scope, architecture (§4.0 modules/ports, §4.1-4.10
+  pipeline/retrieval/UI/observability/docker/ingest), §4.11 answer contract,
+  §4.12 review record, §4.13 legacy cross-cutting practices + gotchas
+  discipline, **§4.14 domain-scope gate**, migration, milestones M0–M12,
+  decisions log (§7), closed open-questions (§8), gaps (§9).
+- `mockups/` — UI design references (not app code, not committed yet):
+  `05-estacion-v2.html` + `v2/app.css` + `v2/app.js` are the **final** UI
+  mockup (two tabs, chats sidebar, Design C «Pestañas», Admin preferences,
+  dark/light); `05-answer-styles.html` shows the three answer-card designs
+  (A, B, C); `01`–`04`, `05-estacion-clasificacion.html`, `index.html`,
+  `shared/*` are frozen history and must not be modified.
 - `docs/README.md`, `docs/decisions.md`, `docs/decisions/0000-template.md`.
 - `rules/README.md`, `rules/testing.md`, `rules/documentation.md`.
 - `specs/README.md`, `specs/TEMPLATE.md`.
@@ -254,8 +264,8 @@ One line of symptom, the cause, the rule that prevents it, the file that
 enforces it. Rule of thumb: if it can bite twice, it becomes a gotcha.
 
 1. **Healthcheck in the Dockerfile marks the UI unhealthy.** One image serves
-   both API and Streamlit; a `HEALTHCHECK` probing port 8000 runs inside the
-   Streamlit container. Probes live per service in `docker-compose.yml`.
+   both API and the web UI (was Streamlit); a `HEALTHCHECK` probing port 8000
+   runs inside the UI container. Probes live per service in `docker-compose.yml`.
 2. **`.gitignore` does not untrack a file.** Adding `.codewhale/` to
    `.gitignore` left `.codewhale/instructions.md` tracked; it needed
    `git rm --cached`. Enforcement: `git ls-files` review, not the ignore file.
@@ -271,9 +281,16 @@ enforces it. Rule of thumb: if it can bite twice, it becomes a gotcha.
 
 ## 8. Open items
 
-None. All §9 gaps were adopted on 2026-12-23. Start **M1 / spec 001**: repo
-skeleton, config, docker compose, health, Alembic baseline, CI (lint, hermetic
-pytest, docs link check).
+**None.** Backend design is closed (all §9 gaps adopted 2026-12-23) and the two
+UI questions were settled 2026-12-24:
+
+1. **Production UI stack** — **vanilla ES modules**, no build step.
+2. **Chat persistence** — **server-side Postgres** tables `conversations` +
+   `conversation_messages` in the existing `postgres` service, with the chat
+   endpoints in `plan.md` §4.15. The mockup's `localStorage` is mockup-only.
+
+M10 can be specced. Start **M1 / spec 001**: repo skeleton, config, docker
+compose, health, Alembic baseline, CI (lint, hermetic pytest, docs link check).
 
 ## 9. Useful facts for verification
 

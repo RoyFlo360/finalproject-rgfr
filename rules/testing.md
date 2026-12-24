@@ -31,7 +31,7 @@ All three box levels are required for a new subsystem.
 | Non-functional — maintainability | Import boundaries, no import-time I/O, lint, complexity ceilings, module dependency direction |
 | Non-functional — security | Injection, hostile input, caps, secrets, log hygiene, file-upload safety, prompt-injection guardrails |
 | Performance | Bounded workload: call counts, batching, linearity, generous wall-clock ceilings |
-| UI (Playwright) | Streamlit flows driven by Gherkin |
+| UI (Playwright) | JS web UI flows driven by Gherkin |
 | End-to-end | Whole stack with a **mocked LLM** by default; **live LLM** behind a flag |
 | Evals | Golden set: retrieval and generation quality, thresholds gated in code |
 | Regression | Full hermetic suite; must never shrink without an explanation |
@@ -100,9 +100,10 @@ Error-handling tests assert both the response and the emitted log event.
 
 ## 6. UI testing (Playwright + Gherkin)
 
-- Gherkin `.feature` files under `tests/ui/features/` describe the Streamlit
+- Gherkin `.feature` files under `tests/ui/features/` describe the JS web UI
   user-visible behaviours (ask, see citations, see confidence, see abstention,
-  upload/ingest, error state, health).
+  chats sidebar, prior-consult dropdown, Admin Panel preferences, upload/ingest,
+  off-topic refusal, short-query error, health).
 - Step definitions drive Playwright against the running UI (compose or local),
   with stable selectors; no timing sleeps — wait on element state.
 - UI tests run against the **mocked LLM** mode by default; a `@live_llm` tag
@@ -116,7 +117,7 @@ Error-handling tests assert both the response and the emitted log event.
 tests/
   bdd/features/*.feature        # API/behaviour smoke features
   bdd/steps/                    # step definitions (pytest-bdd)
-  ui/features/*.feature         # Streamlit features
+  ui/features/*.feature         # JS web UI features
   ui/steps/                     # Playwright step definitions
   ...unit/integration/contract/security/performance modules
 ```
@@ -126,7 +127,7 @@ Tag conventions: `@smoke`, `@regression`, `@ui`, `@contract`, `@security`,
 
 ## 8. Contract testing
 
-- **Route contract**: every route the Streamlit client calls exists in the
+- **Route contract**: every route the JS web UI calls exists in the
   OpenAPI schema (`scripts/check_contract.py`, JSON contract of consumed routes).
 - **Schema contract**: request/response models are Pydantic; tests pin fields,
   types, bounds and defaults.
@@ -153,7 +154,8 @@ Tag conventions: `@smoke`, `@regression`, `@ui`, `@contract`, `@security`,
 ## 10. Mutation testing
 
 - Scope to decision logic: confidence rubric, fusion, rerank wrapper,
-  cleaning routing, guardrail decisions, chunker selection, abstention.
+  cleaning routing, guardrail decisions, **domain-scope gate (§4.14 of the
+  plan)**, chunker selection, abstention.
 - Run with `mutmut` in the Linux container (mutmut does not run natively on
   Windows).
 - Report the **mapped** mutation score and the unmapped count separately.
@@ -169,7 +171,9 @@ Tag conventions: `@smoke`, `@regression`, `@ui`, `@contract`, `@security`,
   (torch, cross-encoder, pdf libs), no module globals for singletons, lint clean.
 - **Security**: malicious payloads to every endpoint, upload path traversal,
   oversized files, zip bombs, secret leakage in logs/errors, prompt-injection
-  payloads into retrieval and generation, guardrail refusal paths, dependency
+  payloads into retrieval and generation, guardrail refusal paths, **the
+  domain-scope gate (off-topic queries refused with zero provider calls; a
+  false-positive corpus of real product queries including food)**, dependency
   audit, secret scanning.
 - Both sets live in the suite with markers and are CI-gated.
 

@@ -29,7 +29,7 @@ obvious option was wrong.
 The public surface, exactly as it will be called.
 
 ```
-POST /api/v1/example
+POST /v1/example
 {"field": "value"}
 → 200 {"field": "value"}
 ```
