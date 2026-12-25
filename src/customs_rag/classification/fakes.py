@@ -56,6 +56,7 @@ class FakeLLMClient:
         self.reformulate_calls = 0
         self.classify_calls = 0
         self.last_prompts: list[tuple[str, str]] = []
+        self.last_max_tokens: dict[str, int] = {}
 
     def call_structured(
         self,
@@ -69,6 +70,7 @@ class FakeLLMClient:
         timeout: float | None = None,
     ) -> LLMResult:
         self.calls += 1
+        self.last_max_tokens[schema_name] = max_tokens
         if schema_name == "scope_gate":
             self.scope_calls += 1
         elif schema_name == "query_reformulation":

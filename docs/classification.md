@@ -173,12 +173,22 @@ returns candidates without embedding.
 `PROMPT_VERSION` (`classify-v1`).
 
 The LLM adapter is `LiteLLMClient`: native structured output
-(`response_format: {"type": "json_schema", ...}` with `strict: true`), primary
-`deepseek/deepseek-flash`, fallback `gpt-6-luna` on failure; cost from the
-settings prices in `docs/technologies.md`, rounded to 6 decimals. It never
-logs the payload. When `LLM_FAKE=true` a `FakeLLMClient` answers structured
-calls deterministically by `schema_name` (`scope_gate`, `query_reformulation`,
-`classification`).
+(`response_format: {"type": "json_schema", ...}`), primary
+`deepseek/deepseek-flash` with `strict: true` and `temperature: 0.0`; fallback
+`gpt-6-luna` on failure with `strict: false` (Pydantic schemas omit
+`additionalProperties: false`, which OpenAI strict mode requires) and
+`reasoning_effort: "none"` (gpt-6-luna rejects `temperature=0` while reasoning
+is active). A `finish_reason: "length"` answer counts as a failure so the next
+model is tried. Cost from the settings prices in `docs/technologies.md`,
+rounded to 6 decimals. It never logs the payload. When `LLM_FAKE=true` a
+`FakeLLMClient` answers structured calls deterministically by `schema_name`
+(`scope_gate`, `query_reformulation`, `classification`).
+
+The reformulation call uses `max_tokens=min(1024, LLM_MAX_OUTPUT_TOKENS)`. At
+512 the JSON (search_query + up to 3 variants + extracted facets) was cut
+mid-string (`finish_reason=length`), failed validation and silently fell back
+to the cleaned text (`source="fallback"`), which under-retrieved product
+queries. The classification call keeps `LLM_MAX_OUTPUT_TOKENS`.
 
 ## Guardrails
 
@@ -225,6 +235,19 @@ Bands (unchanged):
 
 The LLM's self-reported confidence is advisory only and never enters the
 score.
+
+### How the UI paints a band
+
+The API band and the visual band can differ for an abstained answer: the
+contract keeps `confidence.band="insufficient"` when `status="abstained"`,
+while the UI (`ui/answer-view.js`) colors the pill and card border by the
+**numeric score** (≥ 75 % green, 50–74 % yellow, < 50 % red + blinking ⚠). A
+65 % abstention is therefore yellow, not forced red; the abstained note and
+dashed border mark it as an abstention. An abstained card has no `result`, so
+the header shows the **rank-1 candidate code** with the tag «Candidato
+principal · sin sugerencia» and the candidate's description, and the collapsed
+row reads `Abstención · <code>`. When no candidate exists the header shows `—`
+with the abstention message.
 
 ## Abstention and answer statuses
 

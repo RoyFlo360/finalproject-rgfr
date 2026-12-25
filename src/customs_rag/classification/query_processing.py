@@ -102,7 +102,10 @@ def reformulate_query(
             user=user,
             schema=ReformulationResult.model_json_schema(),
             schema_name="query_reformulation",
-            max_tokens=min(512, settings.LLM_MAX_OUTPUT_TOKENS),
+            # The reformulation JSON (search_query + up to 3 variants + extracted
+            # fields) ran to ~550 tokens and was cut at 512 (finish_reason=length,
+            # invalid JSON -> silent fallback). 1024 leaves headroom.
+            max_tokens=min(1024, settings.LLM_MAX_OUTPUT_TOKENS),
             temperature=0.0,
             timeout=settings.LLM_TIMEOUT_SECONDS,
         )

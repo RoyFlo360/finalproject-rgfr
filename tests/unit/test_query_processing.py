@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 import pytest
+
 from customs_rag.classification.fakes import FakeLLMClient
 from customs_rag.classification.query_processing import QueryProcessingResult, process_query
 from customs_rag.classification.scope_gate import ScopeGate
-
 from customs_rag.shared.exceptions import OutOfScopeError, QueryTooShortError
 from tests.conftest import build_settings
 
@@ -107,3 +107,11 @@ def test_plain_product_query_is_not_a_rate_question() -> None:
     result = _run(llm, "leche en polvo descremada")
     assert result.rate_question is False
     assert result.hinted_codes == []
+
+
+def test_reformulation_leaves_token_headroom_for_truncation() -> None:
+    # 512 cut the reformulation JSON mid-string (finish_reason=length ->
+    # ValidationError -> silent fallback) on the real provider; keep >= 1024.
+    llm = FakeLLMClient()
+    _run(llm, "leche en polvo descremada")
+    assert llm.last_max_tokens["query_reformulation"] >= 1024

@@ -58,8 +58,8 @@ Pydantic itself (2.14.4 locally) arrives with FastAPI and pydantic-settings.
 | Purpose | Model | Details |
 | --- | --- | --- |
 | Embeddings | OpenAI `text-embedding-3-small` | 1536 dimensions; batches of 100 (`EMBEDDING_BATCH_SIZE`); SQL column `vector(1536)` |
-| LLM primary | `deepseek/deepseek-flash` (`LLM_PRIMARY_MODEL`) | via LiteLLM, native structured output `response_format: json_schema` |
-| LLM fallback | `gpt-6-luna` (`LLM_FALLBACK_MODEL`) | tried once when the primary fails; `generation.fallback_used=true` |
+| LLM primary | `deepseek/deepseek-flash` (`LLM_PRIMARY_MODEL`) | via LiteLLM, native structured output `response_format: json_schema` with `strict: true`, `temperature: 0.0` |
+| LLM fallback | `gpt-6-luna` (`LLM_FALLBACK_MODEL`) | tried once when the primary fails; `strict: false` (Pydantic schemas omit `additionalProperties: false`) and `reasoning_effort: "none"` (rejects `temperature=0` while reasoning is active); `generation.fallback_used=true` |
 | Reranker | `cross-encoder/mmarco-mMiniLMv2-L12-H384-v1` (`RERANK_MODEL`) | disabled by default (`RERANK_ENABLED=false`), lazy-loaded |
 
 The `LLMClient` port has two adapters: `LiteLLMClient` (real) and
@@ -91,7 +91,7 @@ decimal places.
 | `idempotency_key` | max 128 | request schema |
 | `INGEST_MAX_FILE_MB` | 200 | upload size cap |
 | `INGEST_ALLOWED_EXTENSIONS` | `.duckdb,.csv,.pdf,.html,.htm,.docx,.json,.txt` | upload allow-list |
-| `LLM_MAX_OUTPUT_TOKENS` | 2000 | generation output cap (scope classifier ≤ 16) |
+| `LLM_MAX_OUTPUT_TOKENS` | 2000 | generation output cap (scope classifier ≤ 16; query reformulation `min(1024, LLM_MAX_OUTPUT_TOKENS)`) |
 | `LLM_TIMEOUT_SECONDS` | 60.0 | provider call timeout (scope classifier 2 s) |
 | `EMBEDDING_BATCH_SIZE` | 100 | embedding batch size |
 | `RETRIEVAL_TOP_K` | 8 | final candidates |

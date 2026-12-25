@@ -50,6 +50,28 @@ def _content_of(response: Any) -> str:
     return str(getattr(message, "content", "") or "")
 
 
+def _is_openai_reasoning_model(model: str) -> bool:
+    """Models that reject temperature=0 while reasoning is active (gpt-6-luna)."""
+    name = model.lower()
+    return "gpt-6-luna" in name or "luna" in name
+
+
+def _finish_reason(response: Any) -> str | None:
+    try:
+        if isinstance(response, dict):
+            return (response.get("choices") or [{}])[0].get("finish_reason")
+        return getattr(response.choices[0], "finish_reason", None)
+    except Exception:  # noqa: BLE001 - missing finish_reason is just "unknown"
+        return None
+
+
+def _response_format(schema_name: str, schema: dict[str, Any], *, strict: bool) -> dict[str, Any]:
+    return {
+        "type": "json_schema",
+        "json_schema": {"name": schema_name, "schema": schema, "strict": strict},
+    }
+
+
 class LiteLLMClient:
     """LLMClient backed by LiteLLM with one fallback model attempt. Never logs payloads."""
 
@@ -75,10 +97,6 @@ class LiteLLMClient:
             {"role": "system", "content": system},
             {"role": "user", "content": user},
         ]
-        response_format = {
-            "type": "json_schema",
-            "json_schema": {"name": schema_name, "schema": schema, "strict": True},
-        }
         resolved_timeout = timeout if timeout is not None else self.settings.LLM_TIMEOUT_SECONDS
         attempts = [
             (self.settings.LLM_PRIMARY_MODEL, False),
@@ -87,16 +105,27 @@ class LiteLLMClient:
         last_error: Exception | None = None
         for model, is_fallback in attempts:
             started = time.perf_counter()
+            reasoning_model = _is_openai_reasoning_model(model)
+            kwargs: dict[str, Any] = {
+                "model": model,
+                "messages": messages,
+                # Strict json_schema needs additionalProperties:false on every
+                # object; Pydantic schemas omit it, so the OpenAI reasoning
+                # fallback runs non-strict (strict would be a BadRequestError).
+                "response_format": _response_format(schema_name, schema, strict=not reasoning_model),
+                "temperature": temperature,
+                "max_tokens": max_tokens,
+                "timeout": resolved_timeout,
+                "api_key": _api_key_for(model, self.settings),
+            }
+            if reasoning_model:
+                # gpt-6-luna rejects temperature=0 while reasoning is active
+                # (UnsupportedParamsError); turning reasoning off allows it.
+                kwargs["reasoning_effort"] = "none"
             try:
-                response = litellm.completion(
-                    model=model,
-                    messages=messages,
-                    response_format=response_format,
-                    temperature=temperature,
-                    max_tokens=max_tokens,
-                    timeout=resolved_timeout,
-                    api_key=_api_key_for(model, self.settings),
-                )
+                response = litellm.completion(**kwargs)
+                if _finish_reason(response) == "length":
+                    raise ValueError("structured response truncated (finish_reason=length)")
                 content = json.loads(_content_of(response))
             except Exception as exc:  # noqa: BLE001 - any provider failure falls through
                 last_error = exc

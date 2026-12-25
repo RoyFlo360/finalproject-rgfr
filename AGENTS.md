@@ -30,8 +30,12 @@ confidence score, and an abstention path.
   migrations applied, the mounted snapshot auto-ingested on first start
   (30,235 chunks), `/v1/snapshot` 200, `/v1/chunks/...` 200, CORS allow-list
   and the off-topic 422 verified, web UI served on `:8501`, the `@ui` Playwright
-  smoke green (`PLAYWRIGHT_UI=1 UI_BASE_URL=http://localhost:8501`). Suite: 500
+  smoke green (`PLAYWRIGHT_UI=1 UI_BASE_URL=http://localhost:8501`). Suite: 510
   hermetic passed, 8 skipped (opt-in), 6 `@postgres` passed, 8 smoke passed.
+  Spec 007 (2026-12-25): the abstained card is colored by the numeric score
+  band, shows the rank-1 candidate code when `result` is null, the
+  reformulation call uses `min(1024, LLM_MAX_OUTPUT_TOKENS)`, and
+  `LiteLLMClient` handles the `gpt-6-luna` reasoning fallback.
 - **Next steps:** the user runs live chat-LLM tests via the UI; Logfire export
   and the Redis cache are not implemented.
 
@@ -349,6 +353,28 @@ enforces it. Rule of thumb: if it can bite twice, it becomes a gotcha.
     `AUTO_INGEST_ON_START=false` shadowed `${AUTO_INGEST_ON_START:-true}` in
     compose; the compose toggle is now `DOCKER_AUTO_INGEST_ON_START` so a host
     setting can never disable first-start ingestion by accident.
+16. **An abstained answer was forced red and hid its candidate code.**
+    `confidenceState()` in `ui/app.js` mapped `abstained || band ===
+    'insufficient'` to `low`, so a 65 % abstention (50–74 % yellow band) showed
+    red `CONFIANZA INSUFICIENTE`, and the header showed `—` because `result` is
+    null. Rule: paint bands from the numeric score and show the rank-1
+    candidate with the tag `Candidato principal · sin sugerencia` — now in
+    `ui/answer-view.js`, tested by `tests/ui/js/answer_view.test.mjs`
+    (run through `tests/unit/test_ui_answer_view.py`).
+17. **512 output tokens truncates the reformulation JSON into a silent
+    fallback.** `finish_reason=length` cut the JSON mid-string; the parse
+    failed and `query.source` became `fallback` (no variants, retrieval missed
+    `6109.10.03` for «Camisetas de algodon»). Rule: reformulation uses
+    `max_tokens=min(1024, LLM_MAX_OUTPUT_TOKENS)`; `LiteLLMClient` treats
+    `finish_reason=length` as a failure so the next model is tried. Tests:
+    `test_query_processing.py::test_reformulation_leaves_token_headroom_for_truncation`,
+    `tests/unit/test_litellm_client.py`.
+18. **The fallback model rejects the primary model's parameters.**
+    `gpt-6-luna` raises `UnsupportedParamsError` for `temperature=0` while
+    reasoning is active and `BadRequestError` for `strict: true` schemas that
+    lack `additionalProperties: false` (Pydantic omits it). Rule: per-model
+    kwargs in `LiteLLMClient` — reasoning models get `reasoning_effort="none"`
+    and `strict: false`. Test: `tests/unit/test_litellm_client.py`.
 
 ## 8. Open items
 

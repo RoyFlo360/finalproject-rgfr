@@ -34,3 +34,4 @@ a changed contract is a new spec that supersedes the old one.
 | [004](004-classification-api.md) | Classification API (M7–M8) | Implemented |
 | [005](005-chat-reviews-observability.md) | Chat, reviews, trace, ingest/review endpoints | Implemented |
 | [006](006-ui-evals.md) | JS web UI and golden-set evals | Implemented |
+| [007](007-abstained-card-and-reformulation.md) | Abstained card band/code presentation, reformulation token headroom, reasoning-model fallback | Implemented |

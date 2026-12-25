@@ -4,9 +4,10 @@ Mexican customs classification RAG (HS / LIGIE fracción / NICO). Decision suppo
 for human review: the LLM is never the final decider. Every answer carries
 citations, a confidence signal and an abstention path.
 
-**Status:** M1 — repository skeleton. Only the health probes exist; the
-classification pipeline, ingestion and web UI (M2–M12) are planned, not yet
-implemented. See `plan.md`.
+**Status:** M1–M11 implemented (specs 001–006): ingestion, retrieval,
+classification API with scope gate and abstention, chat persistence, JS web UI
+and golden-set evals. Logfire export and the Redis cache are not implemented.
+See `plan.md`.
 
 ## Run locally
 
@@ -32,8 +33,12 @@ cp .env.example .env
 docker compose up --build
 ```
 
-- UI (placeholder until M10): http://localhost:8501
+- UI (Customs Helper + Admin Panel): http://localhost:8501
 - API (loopback only): http://127.0.0.1:8000
+
+On first start the API applies migrations and ingests the mounted snapshot
+(`../arancel-mx/data`, override with `SNAPSHOT_HOST_PATH`); set
+`DOCKER_AUTO_INGEST_ON_START=false` to skip that.
 
 ## Tests and lint
 
@@ -52,6 +57,10 @@ tests are opt-in behind `RAG_LIVE_LLM=1` (M8+).
 | --- | --- | --- |
 | GET | `/v1/health` | liveness, touches nothing |
 | GET | `/v1/health/ready` | readiness: database + redis, 503 when one is down |
+| POST | `/v1/classify` | stateless classification (answer contract, plan §4.11) |
+| POST/GET | `/v1/conversations`, `/v1/conversations/{id}`, `/v1/conversations/{id}/messages` | chat persistence (plan §4.15) |
+| POST/GET | `/v1/ingest`, `/v1/ingest/{id}`, `/v1/snapshot`, `/v1/chunks/{id}` | ingestion and corpus reads |
+| POST/GET | `/v1/reviews/{request_id}`, `/v1/trace/{trace_id}` | reviewer decisions and traces |
 
 ## Settings
 
@@ -63,8 +72,8 @@ tests are opt-in behind `RAG_LIVE_LLM=1` (M8+).
 | `REDIS_URL` | `redis://localhost:6379` | Redis stack in compose |
 | `CORS_ALLOWED_ORIGINS` | `http://localhost:8501` | comma-separated allow-list, never `*` |
 | `PROBE_TIMEOUT_SECONDS` | `2.0` | readiness probe timeout |
-| `OPENAI_API_KEY` | empty | embeddings provider (M5+) |
-| `DEEPSEEK_API_KEY` | empty | primary LLM (M8+) |
+| `OPENAI_API_KEY` | empty | embeddings provider |
+| `DEEPSEEK_API_KEY` | empty | primary LLM |
 | `WEB_PORT` | `8501` | published UI port (compose) |
 | `RUN_MIGRATIONS` | `true` | entrypoint runs `alembic upgrade head`; `web` sets `false` |
 

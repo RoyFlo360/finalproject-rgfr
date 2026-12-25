@@ -386,6 +386,13 @@ body {
 
 .answer-head { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; flex-wrap: wrap; }
 .result-code { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.result-tag {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: .08em;
+  color: var(--muted);
+  font-weight: 700;
+}
 .code { font-family: var(--font-mono); font-size: 26px; font-weight: 800; letter-spacing: -.03em; line-height: 1.15; }
 .desc { font-size: 12.5px; color: var(--muted); }
 
@@ -936,7 +943,10 @@ table.runs tbody tr:hover { background: var(--surface-2); }
   color: var(--conf-mid);
   background: var(--conf-mid-bg);
 }
-.answer.is-abstained .answer-abstained-note { color: var(--conf-low); background: var(--conf-low-bg); }
+/* The note follows the score band of the card (a 65 % abstention is yellow). */
+.answer.is-abstained[data-band="low"] .answer-abstained-note { color: var(--conf-low); background: var(--conf-low-bg); }
+.answer.is-abstained[data-band="high"] .answer-abstained-note { color: var(--conf-high); background: var(--conf-high-bg); }
+.answer.is-abstained .result-code .code { color: var(--muted); }
 
 /* Step citation links inside the justification list */
 .steps .step-cite { color: var(--accent); font-size: 10.5px; margin-left: 4px; white-space: nowrap; }

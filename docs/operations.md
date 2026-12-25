@@ -46,15 +46,17 @@ markers are skipped unless their prerequisite is set:
 | `live_llm` | `RAG_LIVE_LLM=1` and a real provider key |
 | `ui` | `PLAYWRIGHT_UI=1` and a running server |
 
-The current hermetic suite count is 498 tests (`uv run pytest -q` → 498 passed,
-7 skipped; the skips are opt-in: 4 `@postgres` in
-`tests/integration/test_migrations_0002.py`, 1 `@postgres` in
-`tests/integration/test_postgres_store.py`, 2 `@ui`). See `rules/qa.md`.
+The current hermetic suite count is 510 tests (`uv run pytest -q` → 510 passed,
+8 skipped; the skips are opt-in: 4 `@postgres` in
+`tests/integration/test_migrations_0002.py`, 2 `@postgres` in
+`tests/integration/test_postgres_store.py`, 2 `@ui` in
+`tests/ui/steps/test_ui_smoke.py`). See `rules/qa.md`.
 
 ## Local Postgres + pgvector
 
 This host has no working Docker, so the local database is a bundled Postgres
-16.2 + pgvector 0.6.2 listening on `127.0.0.1:55432`. Point `.env` at it:
+16.2 + pgvector 0.6.2 listening on `127.0.0.1:55432` (Docker was later started
+and the compose stack verified; this local instance remains a second option). Point `.env` at it:
 
 ```bash
 DATABASE_URL=postgresql+psycopg://postgres@127.0.0.1:55432/customs
@@ -252,7 +254,8 @@ Implemented: `GET /v1/health`, `GET /v1/health/ready`, `POST /v1/classify`,
 
 The `web` service serves `ui/index.html`: the production UI (vanilla ES modules,
 two tabs, Customs Helper and Admin Panel) is implemented in `ui/app.js`,
-`ui/api.js` and `ui/app.css`. The API base defaults to `http://localhost:8000`
+`ui/api.js`, `ui/answer-view.js` and `ui/app.css`. The API base defaults to `http://localhost:8000`
 and is overridden with `?api=` or `window.CUSTOMS_API_BASE`. The UI was verified
-with headless Chrome against a stub API; the Playwright `@ui` suite is skipped
-without `PLAYWRIGHT_UI=1` and has not been run here.
+with headless Chrome against a stub API, and the abstained-card rendering was
+verified in headless Chromium against the running compose stack. The Playwright
+`@ui` suite is skipped without `PLAYWRIGHT_UI=1`.

@@ -17,6 +17,12 @@ import {
   postIngest,
   postMessage,
 } from './api.js';
+import {
+  answerHeadline,
+  collapseDescription,
+  confidenceState,
+  orderedCandidates,
+} from './answer-view.js';
 
 /* ---------------- Constants ---------------- */
 
@@ -284,30 +290,6 @@ async function checkHealth() {
 
 /* ---------------- Answer rendering (Design C «Pestañas») ---------------- */
 
-function confidenceState(answer, message) {
-  const rawScore = answer && answer.confidence ? answer.confidence.score : undefined;
-  let pct = null;
-  let score = null;
-  if (typeof rawScore === 'number' && Number.isFinite(rawScore)) {
-    score = rawScore;
-    pct = Math.max(0, Math.min(100, Math.round(rawScore * 100)));
-  } else if (message && typeof message.confidence_score === 'number' && Number.isFinite(message.confidence_score)) {
-    score = message.confidence_score / 100;
-    pct = Math.max(0, Math.min(100, Math.round(message.confidence_score)));
-  }
-  const bandRaw = answer && answer.confidence ? answer.confidence.band : null;
-  // Bands follow the raw score (>= 0.75 high, 0.50..0.74 mid, < 0.50 low) so a
-  // 74.6 % score stays yellow even though it rounds to "75%" on screen.
-  let band = null;
-  if (score != null) band = score >= 0.75 ? 'high' : score >= 0.5 ? 'mid' : 'low';
-  if (!band) band = bandRaw === 'high' ? 'high' : bandRaw === 'medium' ? 'mid' : 'low';
-  const status = (answer && answer.status) || (message && message.classification_status) || 'answered';
-  const insufficient = status === 'abstained' || bandRaw === 'insufficient';
-  const visualBand = insufficient ? 'low' : band;
-  const label = insufficient ? 'insuficiente' : band === 'high' ? 'alta' : band === 'mid' ? 'media' : 'baja';
-  return { pct, band: visualBand, rawBand: band, label, insufficient };
-}
-
 function topicFor(answer) {
   if (!answer) return 'clasificación';
   const first = answer.result && Array.isArray(answer.result.path) && answer.result.path[0]
@@ -318,13 +300,6 @@ function topicFor(answer) {
   if (answer.status === 'abstained') return 'sin resultado';
   if (answer.status === 'no_evidence') return 'sin evidencia';
   return 'clasificación';
-}
-
-function collapseDescription(answer) {
-  if (!answer) return '—';
-  if (answer.status === 'no_evidence') return 'Sin evidencia';
-  if (answer.status === 'abstained') return 'Abstención';
-  return (answer.result && answer.result.description) || '—';
 }
 
 function rateText(rate) {
@@ -430,11 +405,7 @@ function pathHtml(path) {
 
 function candidatesHtml(candidates) {
   if (!candidates.length) return '<p class="c-summary">Sin candidatos registrados.</p>';
-  const ordered = candidates.slice().sort((a, b) => {
-    const ra = a && typeof a.rank === 'number' ? a.rank : 999;
-    const rb = b && typeof b.rank === 'number' ? b.rank : 999;
-    return ra - rb;
-  });
+  const ordered = orderedCandidates({ candidates });
   const items = ordered
     .map((cand) => {
       const code = cand.formatted_code || cand.code || '—';
@@ -546,12 +517,9 @@ function answerCardHtml(answer, message, cs) {
   const candidates = Array.isArray(answer.candidates) ? answer.candidates : [];
   const path = result && Array.isArray(result.path) ? result.path : [];
   const citations = Array.isArray(answer.citations) ? answer.citations : [];
-  const code = result ? result.formatted_code || result.code || '—' : '—';
-  const desc = result
-    ? result.description || ''
-    : abstained
-      ? 'No se alcanzó el umbral de confianza para sugerir una fracción arancelaria.'
-      : '';
+  const headline = answerHeadline(answer);
+  const code = headline.code;
+  const desc = headline.desc;
   const pctText = cs.pct == null ? '—' : cs.pct + '%';
   const warn =
     cs.band === 'low'
@@ -579,7 +547,7 @@ function answerCardHtml(answer, message, cs) {
   const foot = `<div class="answer-foot"><div class="disclaimer">${esc(disclaimer)}</div></div>`;
   const head =
     '<div class="answer-head">' +
-    `<div class="result-code"><span class="code">${esc(code)}</span><span class="desc">${esc(desc)}</span></div>` +
+    `<div class="result-code">${headline.tag ? `<span class="result-tag">${esc(headline.tag)}</span>` : ''}<span class="code">${esc(code)}</span><span class="desc">${esc(desc)}</span></div>` +
     confPill +
     '</div>';
   return (

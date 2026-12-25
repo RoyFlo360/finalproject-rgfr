@@ -39,7 +39,7 @@ Terms and concepts used across `docs/` and `rules/`.
 | **ScoredChunk** | The retrieval result record: `chunk_id`, `document_id`, `text`, `metadata`, `score`, `vector_score`, `lexical_score`, `rerank_score`. |
 | **RetrievalResult** | The retrieval service result: `candidates`, `stages_ms`, `query_variants`, `used_rate_filter`. |
 | **Confidence rubric** | The deterministic score: `0.40 * retrieval_similarity + 0.30 * rerank_score + 0.15 * candidate_agreement + 0.15 * evidence_coverage`. LLM self-report is advisory only. |
-| **Confidence band** | `high` (score ≥ 0.75), `medium` (0.50 ≤ score < 0.75), `low` (< 0.50), `insufficient` (abstained). The UI: ≥ 75 % green, 50–74 % yellow, < 50 % red. |
+| **Confidence band** | `high` (score ≥ 0.75), `medium` (0.50 ≤ score < 0.75), `low` (< 0.50), `insufficient` (abstained). The UI colors by the numeric score: ≥ 75 % green, 50–74 % yellow, < 50 % red — an abstained 65 % answer is yellow with the abstention note. |
 | **Abstention** | The explicit "not enough evidence" outcome: `status="abstained"`, `abstained=true`, `result=null`, band `insufficient`, `missing_evidence` populated. Triggered when the score is below `ABSTENTION_THRESHOLD` (0.70) or no chosen chunk exists. |
 | **no_evidence** | Status returned when retrieval finds no chunks at all: `abstained=true`, `candidates=[]`, retry guidance in `missing_evidence`. |
 | **missing_evidence** | A list of `{kind, detail, needed_to_decide}` describing what was needed to decide, e.g. a missing rule or a missing product facet. |

@@ -11,6 +11,7 @@ its status. A superseded spec stays in the list.
 | [004](../specs/004-classification-api.md) | Classification: scope gate, query processing, grounded generation, confidence, citations, guardrails, API (M7â€“M8) | Implemented |
 | [005](../specs/005-chat-reviews-observability.md) | Chat persistence, reviews, trace, ingestion/review endpoints (M10â€“M11) | Implemented |
 | [006](../specs/006-ui-evals.md) | JS web UI (M10) and golden-set evals (M9) | Implemented |
+| [007](../specs/007-abstained-card-and-reformulation.md) | Abstained answer card presentation, reformulation token headroom, reasoning-model fallback | Implemented |
 
 ## Decision log (non-spec)
 
@@ -112,3 +113,12 @@ the owning subsystem is specified.
   `GET /v1/conversations/{id}`, `POST /v1/conversations/{id}/messages`;
   `POST /v1/classify` stays stateless; refused requests are not persisted.
   `plan.md` Â§4.15. Â§8 is closed; M10 can be specced.
+- **2026-12-25** — **Abstained card presentation + reformulation headroom +
+  reasoning-model fallback** (spec 007). The API contract is unchanged
+  (`abstained` keeps `confidence.band="insufficient"`); the UI colors by the
+  numeric score (≥ 75 % green, 50–74 % yellow, < 50 % red), shows the rank-1
+  candidate as «Candidato principal · sin sugerencia» on an abstained card, and
+  `ui/answer-view.js` holds the DOM-free helpers. Reformulation `max_tokens`
+  is `min(1024, LLM_MAX_OUTPUT_TOKENS)`; `gpt-6-luna` is called with
+  `reasoning_effort="none"` and a non-strict schema; `finish_reason=length`
+  falls through to the next model.
