@@ -88,7 +88,7 @@ services:
 
   web:
     <<: *app-image
-    command: python -m http.server 8501 --directory /srv/app/ui
+    command: python -m customs_rag.ui_server --port 8501 --directory /srv/app/ui
     environment:
       RUN_MIGRATIONS: "false"
     ports:

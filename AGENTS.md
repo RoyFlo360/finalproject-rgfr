@@ -18,7 +18,7 @@ confidence score, and an abstention path.
 - **Repo:** `https://github.com/RoyFlo360/finalproject-rgfr` (origin), branch
   `main`, workspace `C:\Users\dadan\OneDrive\Documentos\ai_master\final_project`.
   The `.git` was moved here from the empty clone `../finalproject-rgfr`.
-- **State:** M1–M11 are implemented (specs 001–011, commits `4849da3`, `62c205b`, `045dd65`, `499dfb2`, `fd07499`, `5a97064`, branch `final-proj-v1` **pushed**; PR #1 open against `main` with all checks green); application code exists
+- **State:** M1–M11 are implemented (specs 001–012, commits `4849da3`, `62c205b`, `045dd65`, `499dfb2`, `fd07499`, `5a97064`, `f7b0617`, branch `final-proj-v1` **pushed**; PR #1 open against `main` with all checks green); application code exists
   under `src/customs_rag/`, the JS UI in `ui/`, evals in `evals/`, prompt
   templates in `prompts/`. The real snapshot `2026.12.23.r0001` is ingested
   into local Postgres + pgvector (30,235 chunks, all embedded; snapshot
@@ -29,7 +29,7 @@ confidence score, and an abstention path.
   migrations applied, the mounted snapshot auto-ingested on first start
   (30,235 chunks), `/v1/snapshot` 200, `/v1/chunks/...` 200, CORS allow-list
   and the off-topic 422 verified, web UI served on `:8501`, the `@ui` Playwright
-  smoke green (`PLAYWRIGHT_UI=1 UI_BASE_URL=http://localhost:8501`). Suite: 532
+  smoke green (`PLAYWRIGHT_UI=1 UI_BASE_URL=http://localhost:8501`). Suite: 541
   hermetic passed, 8 skipped (opt-in), 8 smoke passed.
   Spec 007 (2026-12-25): the abstained card is colored by the numeric score
   band, shows the rank-1 candidate code when `result` is null, the
@@ -53,6 +53,12 @@ confidence score, and an abstention path.
   gate promotes it to `:verified` (`:latest` on `main`) only when every test job
   passed. Nine `I001` import-order errors were fixed; `playwright` is in the
   `ui` dependency group; `tests/test_ci_workflow.py` pins the graph.
+  Spec 012 (2026-12-27): the «Probar ejemplo» toggle painted ON but the chips
+  stayed hidden because `python -m http.server` sent no `Cache-Control` and the
+  browser paired a fresh `index.html` with a cached pre-spec-008 `app.js`. Fix:
+  `src/customs_rag/ui_server.py` (`NoStoreRequestHandler` → `Cache-Control:
+  no-store`, conditional headers dropped, module MIME pinned) serves the UI in
+  `docker-compose.yml` (`web`) and the CI `ui-smoke` job; `ui/` unchanged.
 - **Next steps:** the user runs live chat-LLM tests via the UI; Logfire export
   and the Redis cache are not implemented.
 
@@ -409,11 +415,22 @@ enforces it. Rule of thumb: if it can bite twice, it becomes a gotcha.
     read order is `created_at ASC, CASE role WHEN 'user' THEN 0 ELSE 1 END,
     id ASC` and the assistant is written at `now` + 1 µs. Tests:
     `tests/integration/test_conversation_ordering.py`. Spec 010.
+21. **A cached `app.js` + fresh `index.html` turns a preference switch into a
+    CSS-only toggle.** `python -m http.server` sends `Last-Modified` without
+    `Cache-Control`, so browsers heuristically cache the ES modules. After spec
+    008 shipped the demo-chip toggle, the browser kept the old `app.js` (no
+    `data-toggle-demo-chips` listener): the switch painted purple through the
+    `:checked` CSS rule, nothing persisted, and `[data-demo-chips]` stayed
+    `hidden`. Reproduced with the pre-008 `app.js` on `127.0.0.1:8599`. Rule:
+    the UI static server is `python -m customs_rag.ui_server`, which sends
+    `Cache-Control: no-store` and drops conditional request headers. Tests:
+    `tests/unit/test_ui_server.py` (header, full-body on `If-Modified-Since`,
+    compose and CI serve commands). Spec 012.
 
 ## 8. Open items
 
 **None.** Backend design is closed, the UI questions were settled 2026-12-24,
-and milestones M1–M11 are implemented (specs 001–011, branch `final-proj-v1`
+and milestones M1–M11 are implemented (specs 001–012, branch `final-proj-v1`
 pushed, PR #1 open against `main`).
 
 1. **Production UI stack** — **vanilla ES modules**, no build step.

@@ -160,7 +160,7 @@ jobs:
 
       - name: Serve the UI
         run: |
-          uv run python -m http.server 8501 --bind 127.0.0.1 --directory ui &
+          uv run python -m customs_rag.ui_server --port 8501 --bind 127.0.0.1 --directory ui &
           for attempt in $(seq 1 20); do
             if curl -fsS http://127.0.0.1:8501/ >/dev/null; then exit 0; fi
             sleep 0.5

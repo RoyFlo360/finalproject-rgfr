@@ -46,7 +46,7 @@ markers are skipped unless their prerequisite is set:
 | `live_llm` | `RAG_LIVE_LLM=1` and a real provider key |
 | `ui` | `PLAYWRIGHT_UI=1` and a running server |
 
-The current hermetic suite count is 532 tests (`uv run pytest -q` → 532 passed,
+The current hermetic suite count is 541 tests (`uv run pytest -q` → 541 passed,
 8 skipped; the skips are opt-in: 4 `@postgres` in
 `tests/integration/test_migrations_0002.py`, 2 `@postgres` in
 `tests/integration/test_postgres_store.py`, 2 `@ui` in
@@ -70,8 +70,8 @@ image + regression + smoke + ui-smoke ── image-verified (:verified, :latest 
   an immutable tag per push (`sha-<full commit sha>`); only the image job has
   `packages: write` plus the gate that promotes it.
 - `ui-smoke` runs `tests/ui/steps/test_ui_smoke.py` (`@ui`) in headless Chromium:
-  `uv run playwright install --with-deps chromium`, `python -m http.server 8501
-  --bind 127.0.0.1 --directory ui`, `PLAYWRIGHT_UI=1 UI_BASE_URL=http://127.0.0.1:8501
+  `uv run playwright install --with-deps chromium`, `python -m customs_rag.ui_server
+  --port 8501 --bind 127.0.0.1 --directory ui`, `PLAYWRIGHT_UI=1 UI_BASE_URL=http://127.0.0.1:8501
   uv run pytest -q -m ui`.
 - `image-verified` needs every test job; when any fails it is skipped, the
   workflow fails, and the image is never promoted.
@@ -118,7 +118,7 @@ docker run -d --name customs-pg -p 5432:5432 \
 | `postgres` | `pgvector/pgvector:pg16` | none | `pg_isready` | volume `postgres_data` |
 | `redis` | `redis/redis-stack:7.4.0-v0` | none | `redis-cli ping` | RediSearch |
 | `api` | `customs-rag:local` (built here) | `127.0.0.1:8000` | `GET /v1/health` | entrypoint runs migrations |
-| `web` | `customs-rag:local` (same tag) | `${WEB_PORT:-8501}` | `GET /` | static UI server; `RUN_MIGRATIONS=false` |
+| `web` | `customs-rag:local` (same tag) | `${WEB_PORT:-8501}` | `GET /` | static UI server (`customs_rag.ui_server`, `Cache-Control: no-store`); `RUN_MIGRATIONS=false` |
 
 Validate without starting: `docker compose config --quiet`. Docker Desktop
 cannot start on every host (a `ProgramData` known-folder error was hit once on

@@ -39,3 +39,4 @@ a changed contract is a new spec that supersedes the old one.
 | [009](009-scope-gate-classifier-budget.md) | Scope-gate classifier output-token and timeout budget in settings | Implemented |
 | [010](010-conversation-message-ordering.md) | Conversation message ordering: user before assistant in each exchange | Implemented |
 | [011](011-ci-pipeline.md) | CI pipeline: lint gate, parallel image build, headless UI smoke, verified-image release gate | Implemented |
+| [012](012-ui-static-server-no-store.md) | UI static server sends `Cache-Control: no-store` (stale `app.js` hid the «Probar ejemplo» chips) | Implemented |

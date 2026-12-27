@@ -16,6 +16,7 @@ its status. A superseded spec stays in the list.
 | [009](../specs/009-scope-gate-classifier-budget.md) | Scope-gate classifier output-token and timeout budget in settings | Implemented |
 | [010](../specs/010-conversation-message-ordering.md) | Conversation message ordering: user before assistant in each exchange | Implemented |
 | [011](../specs/011-ci-pipeline.md) | CI pipeline: lint gate, parallel image build, headless UI smoke, verified-image release gate | Implemented |
+| [012](../specs/012-ui-static-server-no-store.md) | UI static server sends `Cache-Control: no-store` (stale `app.js` hid the «Probar ejemplo» chips) | Implemented |
 
 ## Decision log (non-spec)
 
@@ -162,3 +163,12 @@ the owning subsystem is specified.
   the workflow. Also fixes the nine `I001` import-order errors that failed the
   first CI run, adds the `ui` dependency group (`playwright>=1.49`), and pins
   the graph as data in `tests/test_ci_workflow.py`.
+- **2026-12-27** — **UI static server no-store** (spec 012): «Probar ejemplo»
+  toggle painted ON but the chips stayed hidden. The served files were current;
+  `python -m http.server` sends no `Cache-Control`, so a browser could pair a
+  fresh `index.html` with a cached pre-spec-008 `app.js` (no listener; the
+  `:checked` CSS alone paints the switch). Reproduced with the old `app.js` +
+  current HTML. Fix: `src/customs_rag/ui_server.py`
+  (`NoStoreRequestHandler` → `Cache-Control: no-store`, conditional headers
+  dropped, module MIME pinned) replaces `python -m http.server` in
+  `docker-compose.yml` (`web`) and the CI `ui-smoke` job. UI files unchanged.

@@ -71,6 +71,9 @@ Status legend used below: **implemented** (exists in the repo now) and
   score bands, abstained headline, collapsed-row description; no DOM),
   `ui/prefs.js` (pure localStorage preference helpers; the «Probar ejemplo»
   chips default to off).
+- `ui_server.py` (repo-level `src/customs_rag/ui_server.py`): the `web` static
+  server, `Cache-Control: no-store`, serves `ui/` for the `web` service and the
+  CI `ui-smoke` job (spec 012).
 - `evals`: `evals/golden_set.json`, `evals/run.py`, `evals/thresholds.json`.
 - `scripts`: `scripts/ingest_snapshot.py`, `scripts/e2e_no_llm.py`,
   `scripts/check_contract.py`.
@@ -203,7 +206,7 @@ Stage detail is in `docs/pipeline.md`; the chunk contract is in
 | `postgres` | `pgvector/pgvector:pg16` | none | `pg_isready` | volume `postgres_data` |
 | `redis` | `redis/redis-stack:7.4.0-v0` | none | `redis-cli ping` | RediSearch for the semantic cache |
 | `api` | `customs-rag:local` (built here) | `127.0.0.1:8000` | `GET /v1/health` | depends on healthy postgres and redis; entrypoint runs `alembic upgrade head` |
-| `web` | `customs-rag:local` (same tag) | `${WEB_PORT:-8501}` | `GET /` on the static server | `RUN_MIGRATIONS=false`; `python -m http.server --directory /srv/app/ui` |
+| `web` | `customs-rag:local` (same tag) | `${WEB_PORT:-8501}` | `GET /` on the static server | `RUN_MIGRATIONS=false`; `python -m customs_rag.ui_server --port 8501 --directory /srv/app/ui` (`Cache-Control: no-store`, spec 012) |
 
 - `Dockerfile` builds one image on `python:3.14-slim` with `uv`; no
   `HEALTHCHECK` instruction — probes live per service in compose because one
