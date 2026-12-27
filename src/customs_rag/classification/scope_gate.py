@@ -190,9 +190,9 @@ class ScopeGate:
                 user=user,
                 schema=ScopeVerdict.model_json_schema(),
                 schema_name="scope_gate",
-                max_tokens=16,
+                max_tokens=self.settings.SCOPE_GATE_MAX_TOKENS,
                 temperature=0.0,
-                timeout=2.0,
+                timeout=self.settings.SCOPE_GATE_TIMEOUT_SECONDS,
             )
             verdict = ScopeVerdict.model_validate(result.content)
         except (LLMUnavailableError, TimeoutError, ValidationError):

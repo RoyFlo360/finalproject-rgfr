@@ -208,7 +208,7 @@ The answer contract repeats these on every `Citation`
 | --- | --- | --- |
 | `id` | text pk | `msg_<ulid>` |
 | `conversation_id` | text FK → `conversations.id` ON DELETE CASCADE | index `(conversation_id, created_at)` |
-| `created_at` | timestamptz | |
+| `created_at` | timestamptz | user at `now`, assistant at `now` + 1 µs (spec 010) |
 | `role` | text | `user` or `assistant` |
 | `query_text` | text | the user's query (needed to replay the chat; still redacted in logs) |
 | `request_id` | text null | links to the classification answer and `trace_events` |
@@ -217,6 +217,10 @@ The answer contract repeats these on every `Citation`
 | `result_code` | text null | |
 | `result_description` | text null | |
 | `answer_json` | jsonb null | the stored classification response for replay |
+
+Messages are read with `ORDER BY created_at ASC, CASE role WHEN 'user' THEN 0 ELSE 1 END, id ASC`
+(`PostgresClassificationRepository.get_conversation`), so a user message always
+precedes its assistant message even when both share one timestamp.
 
 ### `review_decisions`
 

@@ -74,14 +74,14 @@ The marker set registered in `pyproject.toml`:
 
 ## 4. Baseline count
 
-- The baseline hermetic suite count after M1–M11 is **498 tests**
-  (`uv run pytest -q` → 498 passed, 7 skipped on 2026-12-24). The 7 skipped are
+- The baseline hermetic suite count after spec 010 is **523 tests**
+  (`uv run pytest -q` → 523 passed, 8 skipped on 2026-12-27). The 8 skipped are
   opt-in only: 4 `@postgres` in `tests/integration/test_migrations_0002.py`,
-  1 `@postgres` in `tests/integration/test_postgres_store.py`, 2 `@ui`.
+  2 `@postgres` in `tests/integration/test_postgres_store.py`, 2 `@ui`.
 - Current evidence commands at that baseline:
   - `uv run ruff check .` → All checks passed!
-  - `uv run pytest -q` → 498 passed, 7 skipped.
-  - `TEST_DATABASE_URL=postgresql+psycopg://postgres@127.0.0.1:55432/customs_test uv run pytest -q -m postgres` → 5 passed.
+  - `uv run pytest -q` → 523 passed, 8 skipped.
+  - `TEST_DATABASE_URL=postgresql+psycopg://postgres@127.0.0.1:55432/customs_test uv run pytest -q -m postgres` → 6 passed.
   - `uv run pytest -q -m smoke` → 8 passed.
 - Post-ingestion end-to-end check without chat-LLM calls:
   `uv run python scripts/e2e_no_llm.py` → 22 checks passed, 0 failed

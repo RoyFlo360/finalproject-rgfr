@@ -22,8 +22,8 @@ client.
 | `final_code` | 20 chars | `ReviewRequest` |
 | `comment` | 2000 chars | `ReviewRequest` |
 | `retrieval top_k` | 1..100 | `RETRIEVAL_TOP_K` field (`gt=0`, `le=100`) |
-| LLM output | 2000 tokens | `LLM_MAX_OUTPUT_TOKENS`; scope classifier ≤ 16 tokens |
-| LLM call timeout | 60 s | `LLM_TIMEOUT_SECONDS`; scope classifier 2 s |
+| LLM output | 3000 tokens | `LLM_MAX_OUTPUT_TOKENS`; scope classifier `SCOPE_GATE_MAX_TOKENS` (256) |
+| LLM call timeout | 60 s | `LLM_TIMEOUT_SECONDS`; scope classifier `SCOPE_GATE_TIMEOUT_SECONDS` (10 s) |
 | upload file | `INGEST_MAX_FILE_MB` (200 MB) | ingest route validation |
 | upload extension | allow-list `.duckdb,.csv,.pdf,.html,.htm,.docx,.json,.txt` | `INGEST_ALLOWED_EXTENSIONS` / `allowed_extensions` |
 | `days` query param | positive integer window | conversations route |
@@ -81,8 +81,9 @@ governs logs and export, not the database record.
   assert `llm_calls == 0` and `embed_calls == 0`).
 - No retrieval, embedding or generation call may run before the gate returns a
   verdict on an ambiguous row.
-- The scope classifier is bounded: ≤ 16 output tokens, temperature 0, 2 s
-  timeout, one retry only on a transport error, never on a 4xx or validation
+- The scope classifier is bounded: ≤ `SCOPE_GATE_MAX_TOKENS` output tokens
+  (default 256), temperature 0, `SCOPE_GATE_TIMEOUT_SECONDS` timeout (default
+  10 s), one retry only on a transport error, never on a 4xx or validation
   error.
 - A false-positive corpus of real product queries (≥ 30, including food) and
   an off-topic corpus (≥ 20) are part of the suite and the mutation scope.

@@ -79,10 +79,14 @@ Decision table exactly as plan §4.14 (5 rows). `customs_signal` → in_scope;
 classifier; `!customs && !grounding && !off` → classifier; `!customs &&
 !grounding && off` → out_of_scope, 0 calls.
 Classifier: `llm.call_structured(prompt scope_gate v1, ScopeVerdict(in_scope: bool,
-reason_code: str))` ≤16 output tokens, temperature 0, timeout 2 s, one retry on
+reason_code: str))` bounded by `SCOPE_GATE_MAX_TOKENS` (default 256), temperature 0,
+timeout `SCOPE_GATE_TIMEOUT_SECONDS` (default 10.0 s), one retry on
 transport error, cache by sha256(normalized_query + prompt_version). Degradation:
 classifier error/timeout or `SCOPE_GATE_CLASSIFIER_ENABLED=false` → grounding ?
 in_scope : out_of_scope, `via="degraded"`. `SCOPE_GATE_ENABLED=false` → in_scope.
+(The original `≤16 tokens / 2 s` budget was superseded by spec 009: it truncated
+the classifier JSON and made the gate degrade to `out_of_scope` for brand-only
+product queries.)
 
 Returns `GateDecision(in_scope, reason_code, via ("deterministic"|"classifier"|"degraded"|"disabled"), llm_calls, cached)`.
 

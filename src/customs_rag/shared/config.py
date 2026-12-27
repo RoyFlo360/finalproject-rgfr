@@ -63,10 +63,12 @@ class Settings(BaseSettings):
     LLM_PRIMARY_MODEL: str = "deepseek/deepseek-flash"
     LLM_FALLBACK_MODEL: str = "gpt-6-luna"
     LLM_TIMEOUT_SECONDS: float = Field(default=60.0, gt=0)
-    LLM_MAX_OUTPUT_TOKENS: int = Field(default=2000, gt=0)
+    LLM_MAX_OUTPUT_TOKENS: int = Field(default=3000, gt=0)
     ABSTENTION_THRESHOLD: float = Field(default=0.70, ge=0, le=1)
     SCOPE_GATE_ENABLED: bool = True
     SCOPE_GATE_CLASSIFIER_ENABLED: bool = True
+    SCOPE_GATE_MAX_TOKENS: int = Field(default=256, gt=0)
+    SCOPE_GATE_TIMEOUT_SECONDS: float = Field(default=10.0, gt=0)
     MIN_QUERY_CHARS: int = 10
     MAX_QUERY_CHARS: int = 2000
     IDEMPOTENCY_CACHE_SIZE: int = Field(default=256, gt=0)

@@ -105,8 +105,12 @@ receta de tarta de manzana» without product grounding is refused for free.
   reason_code}`; `reason_code` is one of `product_classification`,
   `rate_question`, `recipe`, `dining_recommendation`, `chitchat`,
   `other_domain`.
-- Output at most 16 tokens, temperature 0, timeout 2 s; at most one retry on a
-  transport error (never on a 4xx or validation error).
+- Output bounded by `SCOPE_GATE_MAX_TOKENS` (default 256), temperature 0,
+  timeout `SCOPE_GATE_TIMEOUT_SECONDS` (default 10.0 s); at most one retry on a
+  transport error (never on a 4xx or validation error). The earlier `16 tokens /
+  2 s` budget truncated the classifier JSON (`finish_reason=length`) and made
+  the gate degrade to `out_of_scope` for brand-only product queries such as
+  «Mac Book pro» (spec 009).
 - Result cached in-process by `sha256(normalized_query + prompt_version)`.
 - Cost is booked to the usage ledger under event `scope_gate`.
 - No retrieval or embedder call happens before a verdict is returned.
@@ -188,7 +192,8 @@ The reformulation call uses `max_tokens=min(1024, LLM_MAX_OUTPUT_TOKENS)`. At
 512 the JSON (search_query + up to 3 variants + extracted facets) was cut
 mid-string (`finish_reason=length`), failed validation and silently fell back
 to the cleaned text (`source="fallback"`), which under-retrieved product
-queries. The classification call keeps `LLM_MAX_OUTPUT_TOKENS`.
+queries. The classification call keeps `LLM_MAX_OUTPUT_TOKENS` (default 3000
+since spec 008; the reformulation cap stays 1024).
 
 ## Guardrails
 

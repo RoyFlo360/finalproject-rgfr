@@ -12,6 +12,9 @@ its status. A superseded spec stays in the list.
 | [005](../specs/005-chat-reviews-observability.md) | Chat persistence, reviews, trace, ingestion/review endpoints (M10â€“M11) | Implemented |
 | [006](../specs/006-ui-evals.md) | JS web UI (M10) and golden-set evals (M9) | Implemented |
 | [007](../specs/007-abstained-card-and-reformulation.md) | Abstained answer card presentation, reformulation token headroom, reasoning-model fallback | Implemented |
+| [008](../specs/008-output-cap-and-demo-chips-preference.md) | Generation output cap 3000; «Probar ejemplo» chips behind an interface preference (default off) | Implemented |
+| [009](../specs/009-scope-gate-classifier-budget.md) | Scope-gate classifier output-token and timeout budget in settings | Implemented |
+| [010](../specs/010-conversation-message-ordering.md) | Conversation message ordering: user before assistant in each exchange | Implemented |
 
 ## Decision log (non-spec)
 
@@ -122,3 +125,29 @@ the owning subsystem is specified.
   is `min(1024, LLM_MAX_OUTPUT_TOKENS)`; `gpt-6-luna` is called with
   `reasoning_effort="none"` and a non-strict schema; `finish_reason=length`
   falls through to the next model.
+- **2026-12-27** — **Generation output cap default 2000 → 3000**
+  (`LLM_MAX_OUTPUT_TOKENS`) and **«Probar ejemplo» chips behind an interface
+  preference, default off** (spec 008). The Customs Helper `.demo-chips` row
+  (Alta 84 %, Media 62 %, Baja 38 %) is hidden unless the Admin Panel
+  preference «Mostrar «Probar ejemplo» en Customs Helper» is enabled; the
+  preference is persisted in `localStorage` (`customsRagUi.v1`,
+  `showDemoChips`) and the DOM-free helpers live in `ui/prefs.js`. The
+  reformulation cap stays `min(1024, LLM_MAX_OUTPUT_TOKENS)` = 1024. No API
+  contract change; the query reformulation prompt was not modified.
+- **2026-12-27** — **Scope-gate classifier budget** (spec 009): the classifier
+  call was `max_tokens=16`, `timeout=2.0`; the real provider needs 37–93
+  completion tokens, so the JSON was truncated (`finish_reason=length`), both
+  models failed and ambiguous brand-only product queries such as «Mac Book pro»
+  degraded to `out_of_scope`. Budget moved to settings `SCOPE_GATE_MAX_TOKENS`
+  (default 256) and `SCOPE_GATE_TIMEOUT_SECONDS` (default 10.0 s); decision
+  table, refusal contract and degradation rule unchanged. The working-tree
+  prompt edit (`{{ query }} para importar a Mexico`) was reverted: the fix is
+  the classifier budget, not a prompt workaround.
+- **2026-12-27** — **Conversation message ordering** (spec 010): user and
+  assistant messages were written with the same `created_at` and read with
+  `ORDER BY created_at ASC, id ASC`, so with random `msg_<uuid>` ids the
+  assistant could sort first and the UI rendered «Sin respuesta registrada para
+  esta consulta.». Fix: `get_conversation` orders by `created_at ASC`, then
+  user-before-assistant (`CASE role WHEN 'user' THEN 0 ELSE 1 END`), then
+  `id ASC`; `add_exchange` writes the assistant at `now` + 1 µs. No schema
+  change or migration.

@@ -91,8 +91,10 @@ decimal places.
 | `idempotency_key` | max 128 | request schema |
 | `INGEST_MAX_FILE_MB` | 200 | upload size cap |
 | `INGEST_ALLOWED_EXTENSIONS` | `.duckdb,.csv,.pdf,.html,.htm,.docx,.json,.txt` | upload allow-list |
-| `LLM_MAX_OUTPUT_TOKENS` | 2000 | generation output cap (scope classifier ≤ 16; query reformulation `min(1024, LLM_MAX_OUTPUT_TOKENS)`) |
-| `LLM_TIMEOUT_SECONDS` | 60.0 | provider call timeout (scope classifier 2 s) |
+| `LLM_MAX_OUTPUT_TOKENS` | 3000 | generation output cap (query reformulation `min(1024, LLM_MAX_OUTPUT_TOKENS)`; scope classifier `SCOPE_GATE_MAX_TOKENS`) |
+| `SCOPE_GATE_MAX_TOKENS` | 256 | scope classifier output cap (tiny bounded call) |
+| `SCOPE_GATE_TIMEOUT_SECONDS` | 10.0 | scope classifier provider timeout |
+| `LLM_TIMEOUT_SECONDS` | 60.0 | provider call timeout |
 | `EMBEDDING_BATCH_SIZE` | 100 | embedding batch size |
 | `RETRIEVAL_TOP_K` | 8 | final candidates |
 | `RRF_K` | 60 | reciprocal rank fusion constant |

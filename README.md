@@ -74,6 +74,8 @@ tests are opt-in behind `RAG_LIVE_LLM=1` (M8+).
 | `PROBE_TIMEOUT_SECONDS` | `2.0` | readiness probe timeout |
 | `OPENAI_API_KEY` | empty | embeddings provider |
 | `DEEPSEEK_API_KEY` | empty | primary LLM |
+| `SCOPE_GATE_MAX_TOKENS` | `256` | scope classifier output cap |
+| `SCOPE_GATE_TIMEOUT_SECONDS` | `10.0` | scope classifier provider timeout |
 | `WEB_PORT` | `8501` | published UI port (compose) |
 | `RUN_MIGRATIONS` | `true` | entrypoint runs `alembic upgrade head`; `web` sets `false` |
 

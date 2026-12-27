@@ -173,7 +173,9 @@ class PostgresClassificationRepository:
                         "SELECT id, role, created_at, query_text, request_id, "
                         "classification_status, confidence_score, result_code, "
                         "result_description, answer_json FROM conversation_messages "
-                        "WHERE conversation_id = :id ORDER BY created_at ASC, id ASC"
+                        "WHERE conversation_id = :id "
+                        "ORDER BY created_at ASC, "
+                        "CASE role WHEN 'user' THEN 0 ELSE 1 END, id ASC"
                     ),
                     {"id": conversation_id},
                 ).mappings().all()
@@ -209,6 +211,7 @@ class PostgresClassificationRepository:
     ) -> tuple[ConversationMessage, ConversationMessage]:
         """Insert user + assistant messages and bump ``message_count`` in one transaction."""
         now = datetime.now(UTC)
+        assistant_ts = now + timedelta(microseconds=1)
         user_id = _new_id("msg")
         assistant_id = _new_id("msg")
         score = answer.confidence.score if answer.confidence is not None else None
@@ -248,7 +251,7 @@ class PostgresClassificationRepository:
                 {
                     "id": assistant_id,
                     "conversation_id": conversation_id,
-                    "created_at": now,
+                    "created_at": assistant_ts,
                     "request_id": answer.request_id,
                     "classification_status": answer.status,
                     "confidence_score": confidence_score,
@@ -268,7 +271,7 @@ class PostgresClassificationRepository:
         assistant_message = _message(
             assistant_id,
             "assistant",
-            now,
+            assistant_ts,
             request_id=answer.request_id,
             classification_status=answer.status,
             confidence_score=confidence_score,

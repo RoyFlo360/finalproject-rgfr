@@ -75,7 +75,7 @@
             <button class="btn primary new-chat" type="button" data-new-chat>+ Nuevo chat</button>
           </div>
           <div class="chat-tools">
-            <div class="demo-chips">
+            <div class="demo-chips" data-demo-chips hidden>
               <span>Probar ejemplo:</span>
               <button class="chip" type="button" data-demo-band="high" title="Consulta de ejemplo: rellena el campo para enviarla a la API real">Alta 84 %</button>
               <button class="chip" type="button" data-demo-band="mid" title="Consulta de ejemplo: rellena el campo para enviarla a la API real">Media 62 %</button>
@@ -184,6 +184,18 @@
             </div>
             <label class="switch" aria-label="Mostrar Costos de la sesión">
               <input type="checkbox" data-toggle-costs checked>
+              <span class="switch-track" aria-hidden="true"></span>
+            </label>
+          </div>
+        </div>
+        <div class="pref-option">
+          <div class="pref-row">
+            <div>
+              <strong>Mostrar «Probar ejemplo» en Customs Helper</strong>
+              <small>Actívalo para mostrar los ejemplos de prueba (Alta 84 %, Media 62 %, Baja 38 %) sobre el chat; desactívalo para ocultarlos.</small>
+            </div>
+            <label class="switch" aria-label="Mostrar Probar ejemplo">
+              <input type="checkbox" data-toggle-demo-chips>
               <span class="switch-track" aria-hidden="true"></span>
             </label>
           </div>

@@ -923,7 +923,8 @@ de tarta de manzana» with no product grounding is refused for free.
 cheap primary model with `prompts/scope_gate/v1/{system,user}.j2`, strict schema
 `{in_scope: bool, reason_code}` (`product_classification`,
 `rate_question`, `recipe`, `dining_recommendation`, `chitchat`,
-`other_domain`), output ≤ 16 tokens, temperature 0, 2 s timeout, at most one
+`other_domain`), output bounded by `SCOPE_GATE_MAX_TOKENS` (default 256),
+temperature 0, timeout `SCOPE_GATE_TIMEOUT_SECONDS` (default 10.0 s), at most one
 retry on transport error (never on a 4xx or validation error), result cached by
 `sha256(normalized_query + prompt_version)`, cost booked to the usage ledger
 under event `scope_gate`. No retrieval or embedder call happens before a

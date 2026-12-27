@@ -57,6 +57,7 @@ class FakeLLMClient:
         self.classify_calls = 0
         self.last_prompts: list[tuple[str, str]] = []
         self.last_max_tokens: dict[str, int] = {}
+        self.last_timeouts: dict[str, float | None] = {}
 
     def call_structured(
         self,
@@ -71,6 +72,7 @@ class FakeLLMClient:
     ) -> LLMResult:
         self.calls += 1
         self.last_max_tokens[schema_name] = max_tokens
+        self.last_timeouts[schema_name] = timeout
         if schema_name == "scope_gate":
             self.scope_calls += 1
         elif schema_name == "query_reformulation":
@@ -203,7 +205,9 @@ class FakeClassificationRepository:
         item = self._conversations.get(conversation_id)
         if item is None:
             raise NotFoundError(f"conversation not found: {conversation_id}")
-        now = _iso(datetime.now(UTC))
+        moment = datetime.now(UTC)
+        now = _iso(moment)
+        assistant_ts = _iso(moment + timedelta(microseconds=1))
         user_message = ConversationMessage(
             id=f"msg_{uuid4().hex[:16]}",
             role="user",
@@ -214,7 +218,7 @@ class FakeClassificationRepository:
         assistant_message = ConversationMessage(
             id=f"msg_{uuid4().hex[:16]}",
             role="assistant",
-            created_at=now,
+            created_at=assistant_ts,
             request_id=answer.request_id,
             classification_status=answer.status,
             confidence_score=round(score * 100) if score is not None else None,

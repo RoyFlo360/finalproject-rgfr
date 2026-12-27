@@ -30,12 +30,24 @@ confidence score, and an abstention path.
   migrations applied, the mounted snapshot auto-ingested on first start
   (30,235 chunks), `/v1/snapshot` 200, `/v1/chunks/...` 200, CORS allow-list
   and the off-topic 422 verified, web UI served on `:8501`, the `@ui` Playwright
-  smoke green (`PLAYWRIGHT_UI=1 UI_BASE_URL=http://localhost:8501`). Suite: 510
-  hermetic passed, 8 skipped (opt-in), 6 `@postgres` passed, 8 smoke passed.
+  smoke green (`PLAYWRIGHT_UI=1 UI_BASE_URL=http://localhost:8501`). Suite: 523
+  hermetic passed, 8 skipped (opt-in), 8 smoke passed.
   Spec 007 (2026-12-25): the abstained card is colored by the numeric score
   band, shows the rank-1 candidate code when `result` is null, the
   reformulation call uses `min(1024, LLM_MAX_OUTPUT_TOKENS)`, and
   `LiteLLMClient` handles the `gpt-6-luna` reasoning fallback.
+  Spec 008 (2026-12-27): `LLM_MAX_OUTPUT_TOKENS` default is `3000` (the
+  reformulation cap stays 1024) and the «Probar ejemplo» chips sit behind the
+  Admin Panel preference «Mostrar «Probar ejemplo» en Customs Helper», off by
+  default (`ui/prefs.js`, `showDemoChips`).
+  Spec 009 (2026-12-27): scope-gate classifier budget is `SCOPE_GATE_MAX_TOKENS`
+  (256) and `SCOPE_GATE_TIMEOUT_SECONDS` (10.0 s); the old 16-token / 2 s
+  budget truncated the JSON and degraded brand-only product queries («Mac Book
+  pro») to `out_of_scope`.
+  Spec 010 (2026-12-27): conversation messages are ordered user-before-assistant
+  on a shared timestamp (`CASE role WHEN 'user' THEN 0 ELSE 1 END`), and
+  `add_exchange` writes the assistant at `now + 1 µs`; the random-id tie-break
+  could put the assistant first and render «Sin respuesta registrada».
 - **Next steps:** the user runs live chat-LLM tests via the UI; Logfire export
   and the Redis cache are not implemented.
 
@@ -375,6 +387,23 @@ enforces it. Rule of thumb: if it can bite twice, it becomes a gotcha.
     lack `additionalProperties: false` (Pydantic omits it). Rule: per-model
     kwargs in `LiteLLMClient` — reasoning models get `reasoning_effort="none"`
     and `strict: false`. Test: `tests/unit/test_litellm_client.py`.
+19. **16 output tokens truncates the scope classifier into a silent refusal.**
+    `ScopeGate._classify` called the classifier with `max_tokens=16` and
+    `timeout=2.0`; the real provider spends 37–93 completion tokens, so both
+    models hit `finish_reason=length`, the gate raised `LLMUnavailableError`
+    internally, degraded to `out_of_scope` for ungrounded queries, and
+    «Mac Book pro» returned 422 `out_of_scope`. Rule: the classifier budget is
+    `SCOPE_GATE_MAX_TOKENS` (256) and `SCOPE_GATE_TIMEOUT_SECONDS` (10.0 s).
+    Tests: `tests/unit/test_scope_gate.py::test_ambiguous_brand_query_is_classified_in_scope_with_a_real_budget`,
+    `test_scope_classifier_budget_comes_from_settings`.
+20. **Same-timestamp messages + random id tie-break puts the assistant first.**
+    `add_exchange` wrote user and assistant with one `created_at`; the read
+    ordered `created_at ASC, id ASC` on random `msg_<uuid>` ids, so the API
+    could return `[assistant, user]` and the UI rendered «Sin respuesta
+    registrada para esta consulta.» for a consult whose answer existed. Rule:
+    read order is `created_at ASC, CASE role WHEN 'user' THEN 0 ELSE 1 END,
+    id ASC` and the assistant is written at `now` + 1 µs. Tests:
+    `tests/integration/test_conversation_ordering.py`. Spec 010.
 
 ## 8. Open items
 

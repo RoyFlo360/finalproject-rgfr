@@ -3,15 +3,15 @@
 from __future__ import annotations
 
 import pytest
+
 from customs_rag.classification.fakes import FakeLLMClient
+from customs_rag.classification.ports import GateDecision
 from customs_rag.classification.scope_gate import (
     OFF_TOPIC_PATTERNS,
     ScopeGate,
     ScreenResult,
     screen,
 )
-
-from customs_rag.classification.ports import GateDecision
 from tests.conftest import build_settings
 
 LEXICON = frozenset({"leche", "polvo", "tarta", "manzana", "horno", "industrial"})
@@ -166,3 +166,27 @@ def test_off_topic_patterns_is_a_non_empty_tuple() -> None:
     assert isinstance(OFF_TOPIC_PATTERNS, tuple)
     assert len(OFF_TOPIC_PATTERNS) >= 5
     assert all(isinstance(pattern, str) and pattern for pattern in OFF_TOPIC_PATTERNS)
+
+
+def test_ambiguous_brand_query_is_classified_in_scope_with_a_real_budget() -> None:
+    # «Mac Book pro» has no customs signal, no lexicon token and no off-topic
+    # intent: it goes to the classifier. Failed upstream because max_tokens=16
+    # truncated the JSON (finish_reason=length) and the gate degraded to
+    # out_of_scope; the classifier needs enough tokens and time to answer.
+    llm = FakeLLMClient()
+    decision = _gate(llm).evaluate("Mac Book pro", LEXICON)
+    assert decision.in_scope is True
+    assert decision.via == "classifier" and decision.llm_calls == 1
+    assert llm.last_max_tokens["scope_gate"] >= 64
+    assert llm.last_timeouts["scope_gate"] >= 10.0
+
+
+def test_scope_classifier_budget_comes_from_settings() -> None:
+    llm = FakeLLMClient()
+    gate = ScopeGate(
+        llm,
+        build_settings(SCOPE_GATE_MAX_TOKENS=128, SCOPE_GATE_TIMEOUT_SECONDS=7.5),
+    )
+    gate.evaluate("Mac Book pro", LEXICON)
+    assert llm.last_max_tokens["scope_gate"] == 128
+    assert llm.last_timeouts["scope_gate"] == 7.5

@@ -115,3 +115,9 @@ def test_reformulation_leaves_token_headroom_for_truncation() -> None:
     llm = FakeLLMClient()
     _run(llm, "leche en polvo descremada")
     assert llm.last_max_tokens["query_reformulation"] >= 1024
+
+
+def test_reformulation_stays_capped_at_1024_with_the_3000_default() -> None:
+    llm = FakeLLMClient()
+    _run(llm, "leche en polvo descremada")
+    assert llm.last_max_tokens["query_reformulation"] == 1024

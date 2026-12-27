@@ -168,3 +168,10 @@ def test_idempotency_key_replays_the_stored_response() -> None:
     assert first.status_code == 200 and second.status_code == 200
     assert second.json()["request_id"] == first.json()["request_id"]
     assert llm.calls == calls_after_first
+
+
+def test_generation_call_uses_the_3000_output_cap() -> None:
+    app, llm, *_ = build_test_app(build_settings(ABSTENTION_THRESHOLD=0.05))
+    response = TestClient(app).post("/v1/classify", json={"query": QUERY})
+    assert response.status_code == 200
+    assert llm.last_max_tokens["classification"] == 3000

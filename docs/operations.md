@@ -46,7 +46,7 @@ markers are skipped unless their prerequisite is set:
 | `live_llm` | `RAG_LIVE_LLM=1` and a real provider key |
 | `ui` | `PLAYWRIGHT_UI=1` and a running server |
 
-The current hermetic suite count is 510 tests (`uv run pytest -q` → 510 passed,
+The current hermetic suite count is 523 tests (`uv run pytest -q` → 523 passed,
 8 skipped; the skips are opt-in: 4 `@postgres` in
 `tests/integration/test_migrations_0002.py`, 2 `@postgres` in
 `tests/integration/test_postgres_store.py`, 2 `@ui` in
@@ -203,10 +203,12 @@ the M1 subset plus the compose keys `WEB_PORT` and `RUN_MIGRATIONS`.
 | `LLM_PRIMARY_MODEL` | `deepseek/deepseek-flash` | primary model |
 | `LLM_FALLBACK_MODEL` | `gpt-6-luna` | fallback model |
 | `LLM_TIMEOUT_SECONDS` | `60.0` | provider timeout |
-| `LLM_MAX_OUTPUT_TOKENS` | `2000` | output cap |
+| `LLM_MAX_OUTPUT_TOKENS` | `3000` | output cap |
 | `ABSTENTION_THRESHOLD` | `0.70` | confidence threshold (0..1) |
 | `SCOPE_GATE_ENABLED` | `true` | domain-scope gate on/off (off = development only) |
 | `SCOPE_GATE_CLASSIFIER_ENABLED` | `true` | allow the tiny scope classifier for ambiguous rows |
+| `SCOPE_GATE_MAX_TOKENS` | `256` | scope classifier output cap |
+| `SCOPE_GATE_TIMEOUT_SECONDS` | `10.0` | scope classifier provider timeout |
 | `MIN_QUERY_CHARS` | `10` | minimum visible characters |
 | `MAX_QUERY_CHARS` | `2000` | maximum characters |
 | `IDEMPOTENCY_CACHE_SIZE` | `256` | in-process idempotency entries |
@@ -254,8 +256,13 @@ Implemented: `GET /v1/health`, `GET /v1/health/ready`, `POST /v1/classify`,
 
 The `web` service serves `ui/index.html`: the production UI (vanilla ES modules,
 two tabs, Customs Helper and Admin Panel) is implemented in `ui/app.js`,
-`ui/api.js`, `ui/answer-view.js` and `ui/app.css`. The API base defaults to `http://localhost:8000`
-and is overridden with `?api=` or `window.CUSTOMS_API_BASE`. The UI was verified
+`ui/api.js`, `ui/answer-view.js`, `ui/prefs.js` and `ui/app.css`. The API base
+defaults to `http://localhost:8000`
+and is overridden with `?api=` or `window.CUSTOMS_API_BASE`. Interface
+preferences (theme, «Costos de la sesión», «Probar ejemplo») are persisted in
+`localStorage` under `customsRagUi.v1`; the «Probar ejemplo» chips are off by
+default and shown only when the Admin Panel toggle enables them. The UI was
+verified
 with headless Chrome against a stub API, and the abstained-card rendering was
 verified in headless Chromium against the running compose stack. The Playwright
 `@ui` suite is skipped without `PLAYWRIGHT_UI=1`.

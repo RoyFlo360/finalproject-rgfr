@@ -787,6 +787,7 @@ table.runs tbody tr:hover { background: var(--surface-2); }
   border-top: 1px solid var(--border);
   padding-top: 12px;
 }
+.pref-option + .pref-option { margin-top: 12px; }
 .pref-row {
   display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;
   background: var(--dropzone-bg, var(--surface-2));

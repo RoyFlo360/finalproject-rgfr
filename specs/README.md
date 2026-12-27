@@ -35,3 +35,6 @@ a changed contract is a new spec that supersedes the old one.
 | [005](005-chat-reviews-observability.md) | Chat, reviews, trace, ingest/review endpoints | Implemented |
 | [006](006-ui-evals.md) | JS web UI and golden-set evals | Implemented |
 | [007](007-abstained-card-and-reformulation.md) | Abstained card band/code presentation, reformulation token headroom, reasoning-model fallback | Implemented |
+| [008](008-output-cap-and-demo-chips-preference.md) | Generation output cap 3000; «Probar ejemplo» chips behind an interface preference (default off) | Implemented |
+| [009](009-scope-gate-classifier-budget.md) | Scope-gate classifier output-token and timeout budget in settings | Implemented |
+| [010](010-conversation-message-ordering.md) | Conversation message ordering: user before assistant in each exchange | Implemented |

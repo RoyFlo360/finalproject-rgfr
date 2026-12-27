@@ -148,7 +148,7 @@ also accepted as an `Idempotency-Key` request header by CORS.
 ```
 POST /v1/conversations                        -> 201 ConversationCreated {id: conv_<ulid>, created_at, name}
 GET  /v1/conversations?days=7                 -> ConversationList (newest first, created_at within window)
-GET  /v1/conversations/{id}                   -> ConversationDetail with ordered messages
+GET  /v1/conversations/{id}                   -> ConversationDetail with ordered messages (user before its assistant)
 POST /v1/conversations/{id}/messages          -> PostMessageResponse {user_message, assistant_message, answer}
 ```
 
@@ -161,6 +161,10 @@ POST /v1/conversations/{id}/messages          -> PostMessageResponse {user_messa
 3. On success the same classification pipeline runs (steps 3–13 above), then
    the user message and the assistant message are written in one transaction
    and `conversations.message_count` is incremented in the same transaction.
+   The user message is written at `now` and the assistant message at `now` + 1 µs,
+   and `get_conversation` orders by `created_at ASC`, then user-before-assistant,
+   then `id ASC`, so a shared timestamp can never put the assistant first
+   (spec 010).
    The assistant message stores `request_id`, `classification_status`,
    `confidence_score` (0–100 integer), `result_code`, `result_description` and
    the full `answer_json` for replay without a new provider call.

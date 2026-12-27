@@ -55,6 +55,24 @@ def test_probe_timeout_boundaries() -> None:
     assert Settings(_env_file=None, PROBE_TIMEOUT_SECONDS=30).PROBE_TIMEOUT_SECONDS == 30
 
 
+def test_llm_output_cap_default_is_3000() -> None:
+    settings = Settings(_env_file=None)
+    assert settings.LLM_MAX_OUTPUT_TOKENS == 3000
+
+
+def test_scope_gate_classifier_budget_defaults() -> None:
+    settings = Settings(_env_file=None)
+    assert settings.SCOPE_GATE_MAX_TOKENS == 256
+    assert settings.SCOPE_GATE_TIMEOUT_SECONDS == 10.0
+
+
+def test_scope_gate_classifier_budget_must_be_positive() -> None:
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None, SCOPE_GATE_MAX_TOKENS=0)
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None, SCOPE_GATE_TIMEOUT_SECONDS=0)
+
+
 def test_env_var_overrides_default(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("APP_ENV", "production")
     settings = Settings(_env_file=None)

@@ -23,6 +23,7 @@ import {
   confidenceState,
   orderedCandidates,
 } from './answer-view.js';
+import { prefsForSave, prefsFromStored } from './prefs.js';
 
 /* ---------------- Constants ---------------- */
 
@@ -82,6 +83,7 @@ const state = {
   pending: null,
   sending: false,
   costsVisible: true,
+  demoChipsVisible: false,
   theme: 'light',
   snapshot: null,
   ingestRunning: false,
@@ -201,6 +203,8 @@ function bindDom() {
   dom.costPane = document.querySelector('[data-cost-pane]');
   dom.themeBtn = document.querySelector('[data-theme-toggle]');
   dom.costsToggle = document.querySelector('[data-toggle-costs]');
+  dom.demoChipsToggle = document.querySelector('[data-toggle-demo-chips]');
+  dom.demoChips = document.querySelector('[data-demo-chips]');
   dom.apiPill = document.querySelector('[data-api-pill]');
   dom.datasetPill = document.querySelector('[data-dataset-pill]');
 
@@ -231,13 +235,15 @@ function loadPrefs() {
     const raw = window.localStorage.getItem(PREFS_KEY);
     stored = raw ? JSON.parse(raw) : null;
   } catch { stored = null; }
-  state.theme = stored && stored.theme === 'dark' ? 'dark' : 'light';
-  state.costsVisible = !(stored && stored.showCosts === false);
+  const prefs = prefsFromStored(stored);
+  state.theme = prefs.theme;
+  state.costsVisible = prefs.showCosts;
+  state.demoChipsVisible = prefs.showDemoChips;
 }
 
 function savePrefs() {
   try {
-    window.localStorage.setItem(PREFS_KEY, JSON.stringify({ theme: state.theme, showCosts: state.costsVisible }));
+    window.localStorage.setItem(PREFS_KEY, JSON.stringify(prefsForSave(state)));
   } catch { /* localStorage unavailable */ }
 }
 
@@ -256,6 +262,12 @@ function applyCostsPref() {
   if (dom.layout) dom.layout.classList.toggle('hide-costs', !on);
   if (dom.costPane) dom.costPane.hidden = !on;
   if (dom.costsToggle) dom.costsToggle.checked = on;
+}
+
+function applyDemoChipsPref() {
+  const on = state.demoChipsVisible === true;
+  if (dom.demoChips) dom.demoChips.hidden = !on;
+  if (dom.demoChipsToggle) dom.demoChipsToggle.checked = on;
 }
 
 /* ---------------- API status pills ---------------- */
@@ -1334,6 +1346,13 @@ function bindEvents() {
       savePrefs();
     });
   }
+  if (dom.demoChipsToggle) {
+    dom.demoChipsToggle.addEventListener('change', () => {
+      state.demoChipsVisible = dom.demoChipsToggle.checked;
+      applyDemoChipsPref();
+      savePrefs();
+    });
+  }
   document.querySelectorAll('[data-tab]').forEach((tab) => {
     tab.addEventListener('click', () => activateTab(tab.getAttribute('data-tab')));
   });
@@ -1416,6 +1435,7 @@ async function init() {
   loadPrefs();
   applyTheme();
   applyCostsPref();
+  applyDemoChipsPref();
   hideComposerError();
   renderFiles();
   renderChat();

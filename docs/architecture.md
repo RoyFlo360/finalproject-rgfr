@@ -68,7 +68,9 @@ Status legend used below: **implemented** (exists in the repo now) and
   `prompts/classification/v1/system.j2`, `prompts/classification/v1/user.j2`.
 - `ui`: `ui/index.html`, `ui/app.css`, `ui/app.js`, `ui/api.js`,
   `ui/answer-view.js` (pure presentation helpers for the answer card:
-  score bands, abstained headline, collapsed-row description; no DOM).
+  score bands, abstained headline, collapsed-row description; no DOM),
+  `ui/prefs.js` (pure localStorage preference helpers; the «Probar ejemplo»
+  chips default to off).
 - `evals`: `evals/golden_set.json`, `evals/run.py`, `evals/thresholds.json`.
 - `scripts`: `scripts/ingest_snapshot.py`, `scripts/e2e_no_llm.py`,
   `scripts/check_contract.py`.
