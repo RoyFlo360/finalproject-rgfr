@@ -13,12 +13,12 @@ import hashlib
 from pathlib import Path
 from typing import Any
 
-import customs_rag.corpus.adapters.extract_duckdb as extract_duckdb
 import pytest
+
+import customs_rag.corpus.adapters.extract_duckdb as extract_duckdb
 from customs_rag.corpus.adapters.extract_duckdb import SnapshotData
 from customs_rag.corpus.fakes import FakeEmbedder, InMemoryChunkStore
 from customs_rag.corpus.service import IngestionService
-
 from customs_rag.shared.exceptions import EmbedderError
 from tests.conftest import build_settings
 

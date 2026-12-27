@@ -12,6 +12,7 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
+
 from customs_rag.corpus.chunking import chunk_hash
 from customs_rag.corpus.normalization import (
     CleanReport,
@@ -21,7 +22,6 @@ from customs_rag.corpus.normalization import (
     normalize_code,
     validate_rows,
 )
-
 from customs_rag.corpus.schemas import ChunkDraft
 
 SNAPSHOT_ID = "snap_test_0001"

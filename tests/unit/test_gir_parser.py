@@ -6,8 +6,8 @@ import tarfile
 from pathlib import Path
 
 import pytest
-from customs_rag.corpus.gir_parser import GirRule, parse_gir_rules
 
+from customs_rag.corpus.gir_parser import GirRule, parse_gir_rules
 from tests.conftest import snapshot_dir
 
 pytestmark = pytest.mark.real_data

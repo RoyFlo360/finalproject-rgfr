@@ -5,13 +5,13 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
-from customs_rag.corpus.fakes import FakeEmbedder
-from customs_rag.retrieval.fakes import FakeSearcher
-from customs_rag.retrieval.rerank import NoopReranker, build_reranker
-from customs_rag.retrieval.service import RetrievalService
 
 from customs_rag.classification.schemas import RateFilter
+from customs_rag.corpus.fakes import FakeEmbedder
+from customs_rag.retrieval.fakes import FakeSearcher
 from customs_rag.retrieval.ports import ScoredChunk
+from customs_rag.retrieval.rerank import NoopReranker, build_reranker
+from customs_rag.retrieval.service import RetrievalService
 from customs_rag.shared.exceptions import RetrievalUnavailableError
 from tests.conftest import build_settings
 

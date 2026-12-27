@@ -46,11 +46,39 @@ markers are skipped unless their prerequisite is set:
 | `live_llm` | `RAG_LIVE_LLM=1` and a real provider key |
 | `ui` | `PLAYWRIGHT_UI=1` and a running server |
 
-The current hermetic suite count is 523 tests (`uv run pytest -q` → 523 passed,
+The current hermetic suite count is 531 tests (`uv run pytest -q` → 531 passed,
 8 skipped; the skips are opt-in: 4 `@postgres` in
 `tests/integration/test_migrations_0002.py`, 2 `@postgres` in
 `tests/integration/test_postgres_store.py`, 2 `@ui` in
 `tests/ui/steps/test_ui_smoke.py`). See `rules/qa.md`.
+
+## CI job graph
+
+`.github/workflows/ci.yml` runs on `push` (`main`, `final-proj-v1`),
+`pull_request` and `workflow_dispatch`, one run per ref (`cancel-in-progress`),
+top-level `contents: read`:
+
+```
+lint (ruff) ──┬── image (ghcr.io/royflo360/finalproject-rgfr:sha-<commit>)
+              └── regression (hermetic pytest, no LLM) ──┬── smoke (mocked-LLM smoke, docs links, route contract)
+                                                         └── ui-smoke (headless Chromium, PLAYWRIGHT_UI=1)
+image + regression + smoke + ui-smoke ── image-verified (:verified, :latest on main)
+```
+
+- `lint` is the gate: nothing starts until `ruff check --no-cache .` passes.
+- `image` starts as soon as `lint` passes, in parallel with the tests, and pushes
+  an immutable tag per push (`sha-<full commit sha>`); only the image job has
+  `packages: write` plus the gate that promotes it.
+- `ui-smoke` runs `tests/ui/steps/test_ui_smoke.py` (`@ui`) in headless Chromium:
+  `uv run playwright install --with-deps chromium`, `python -m http.server 8501
+  --bind 127.0.0.1 --directory ui`, `PLAYWRIGHT_UI=1 UI_BASE_URL=http://127.0.0.1:8501
+  uv run pytest -q -m ui`.
+- `image-verified` needs every test job; when any fails it is skipped, the
+  workflow fails, and the image is never promoted.
+- `tests/test_ci_workflow.py` pins this graph as data.
+
+Heavy or paid jobs (mutation, performance, live LLM, evals) are manual or
+scheduled, never on every push.
 
 ## Local Postgres + pgvector
 

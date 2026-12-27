@@ -38,3 +38,4 @@ a changed contract is a new spec that supersedes the old one.
 | [008](008-output-cap-and-demo-chips-preference.md) | Generation output cap 3000; «Probar ejemplo» chips behind an interface preference (default off) | Implemented |
 | [009](009-scope-gate-classifier-budget.md) | Scope-gate classifier output-token and timeout budget in settings | Implemented |
 | [010](010-conversation-message-ordering.md) | Conversation message ordering: user before assistant in each exchange | Implemented |
+| [011](011-ci-pipeline.md) | CI pipeline: lint gate, parallel image build, headless UI smoke, verified-image release gate | Implemented |

@@ -15,6 +15,7 @@ its status. A superseded spec stays in the list.
 | [008](../specs/008-output-cap-and-demo-chips-preference.md) | Generation output cap 3000; «Probar ejemplo» chips behind an interface preference (default off) | Implemented |
 | [009](../specs/009-scope-gate-classifier-budget.md) | Scope-gate classifier output-token and timeout budget in settings | Implemented |
 | [010](../specs/010-conversation-message-ordering.md) | Conversation message ordering: user before assistant in each exchange | Implemented |
+| [011](../specs/011-ci-pipeline.md) | CI pipeline: lint gate, parallel image build, headless UI smoke, verified-image release gate | Implemented |
 
 ## Decision log (non-spec)
 
@@ -151,3 +152,13 @@ the owning subsystem is specified.
   user-before-assistant (`CASE role WHEN 'user' THEN 0 ELSE 1 END`), then
   `id ASC`; `add_exchange` writes the assistant at `now` + 1 µs. No schema
   change or migration.
+- **2026-12-27** — **CI pipeline rework** (spec 011): `lint` gates everything;
+  `image` (GHCR push, immutable `:sha-<commit>` tag per push) and `regression`
+  (hermetic pytest, no LLM) run in parallel after lint; `smoke` (mocked-LLM
+  smoke, docs links, route contract) and `ui-smoke` (headless Chromium, `@ui`
+  against a static server, `PLAYWRIGHT_UI=1`) run in parallel after regression;
+  `image-verified` promotes the pushed image to `:verified` (and `:latest` on
+  `main`) only when all four jobs pass — a failed test skips the gate and fails
+  the workflow. Also fixes the nine `I001` import-order errors that failed the
+  first CI run, adds the `ui` dependency group (`playwright>=1.49`), and pins
+  the graph as data in `tests/test_ci_workflow.py`.

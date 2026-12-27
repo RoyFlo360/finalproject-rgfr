@@ -30,7 +30,7 @@ confidence score, and an abstention path.
   migrations applied, the mounted snapshot auto-ingested on first start
   (30,235 chunks), `/v1/snapshot` 200, `/v1/chunks/...` 200, CORS allow-list
   and the off-topic 422 verified, web UI served on `:8501`, the `@ui` Playwright
-  smoke green (`PLAYWRIGHT_UI=1 UI_BASE_URL=http://localhost:8501`). Suite: 523
+  smoke green (`PLAYWRIGHT_UI=1 UI_BASE_URL=http://localhost:8501`). Suite: 531
   hermetic passed, 8 skipped (opt-in), 8 smoke passed.
   Spec 007 (2026-12-25): the abstained card is colored by the numeric score
   band, shows the rank-1 candidate code when `result` is null, the
@@ -48,6 +48,12 @@ confidence score, and an abstention path.
   on a shared timestamp (`CASE role WHEN 'user' THEN 0 ELSE 1 END`), and
   `add_exchange` writes the assistant at `now + 1 µs`; the random-id tie-break
   could put the assistant first and render «Sin respuesta registrada».
+  Spec 011 (2026-12-27): CI is `lint` → (`image` ‖ `regression`) →
+  (`smoke` ‖ `ui-smoke`, headless Chromium) → `image-verified`; each push pushes
+  an immutable `ghcr.io/royflo360/finalproject-rgfr:sha-<commit>` image and the
+  gate promotes it to `:verified` (`:latest` on `main`) only when every test job
+  passed. Nine `I001` import-order errors were fixed; `playwright` is in the
+  `ui` dependency group; `tests/test_ci_workflow.py` pins the graph.
 - **Next steps:** the user runs live chat-LLM tests via the UI; Logfire export
   and the Redis cache are not implemented.
 
@@ -434,5 +440,5 @@ mutation/performance CI jobs are not implemented.
 - GIR PDF: `../arancel-mx/data/official-sources.tar.gz` →
   `official-sources/ligie-consolidated.pdf` pages ~848–850.
 - `arancel-mx` license: Apache-2.0.
-- Legacy pytest/CI workflow: `.github/workflows/ci.yml` (lint → hermetic tests
-  with dummy keys → route contract check).
+- Legacy pytest/CI workflow: `.github/workflows/ci.yml` (`lint` → `image` ‖
+  `regression` → `smoke` ‖ `ui-smoke` → `image-verified`; spec 011).

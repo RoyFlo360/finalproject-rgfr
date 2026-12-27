@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import pytest
-from customs_rag.retrieval.fusion import rrf_fuse
 
+from customs_rag.retrieval.fusion import rrf_fuse
 from customs_rag.retrieval.ports import ScoredChunk
 
 DEFAULT_K = 60

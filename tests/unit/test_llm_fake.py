@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import pytest
-from customs_rag.classification.fakes import FakeLLMClient
 
+from customs_rag.classification.fakes import FakeLLMClient
 from customs_rag.classification.ports import LLMResult
 from customs_rag.shared.exceptions import LLMUnavailableError
 

@@ -36,6 +36,9 @@ dev = [
     "pyyaml>=6.0",
     "mutmut==3.8.1",
 ]
+ui = [
+    "playwright>=1.49",
+]
 
 [build-system]
 requires = ["uv_build>=0.12.10,<0.13.0"]

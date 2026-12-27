@@ -47,6 +47,12 @@ Development group (`[dependency-groups] dev`):
 | `pyyaml` | `>=6.0` | 6.0.5 | reading `docker-compose.yml` in container tests |
 | `mutmut` | `==3.8.1` | 3.8.1 | mutation testing (Linux container only) |
 
+UI test group (`[dependency-groups] ui`):
+
+| Package | Declared | Resolved | Used for |
+| --- | --- | --- | --- |
+| `playwright` | `>=1.49` | 1.66.1 | headless Chromium UI smoke (`@ui`), installed only with `--all-groups` or `--group ui` |
+
 `sentence_transformers` and `torch` (the optional cross-encoder reranker) are
 **not** declared dependencies: the reranker is a lazy optional import inside
 the adapter, and the default suite uses the no-op and fake rerankers.

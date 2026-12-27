@@ -179,9 +179,12 @@ Tag conventions: `@smoke`, `@regression`, `@ui`, `@contract`, `@security`,
 
 ## 12. CI
 
-- `lint` (ruff) → `unit+integration` (hermetic) → `contract` → `smoke`
-  (mocked LLM, compose) → `security` → `ui` (Playwright, mocked) → `docs`
-  (link/structure checks).
+- `.github/workflows/ci.yml`: `lint` (ruff) gates everything; then `image`
+  (Docker build + push to GHCR, immutable `:sha-<commit>` tag) and `regression`
+  (hermetic `pytest -q`, no LLM) run in parallel; then `smoke` (mocked-LLM smoke
+  subset, docs links, route contract) and `ui-smoke` (headless Chromium `@ui`)
+  run in parallel; `image-verified` promotes the image only when all four passed.
+  `tests/test_ci_workflow.py` pins the graph; see `docs/operations.md`.
 - Heavy or paid jobs — mutation, performance, live LLM, evals — are scheduled
   or manually dispatched, never on every push.
 - Real keys are never in the repo or CI logs; only dummy syntactically valid

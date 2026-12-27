@@ -16,7 +16,6 @@ from customs_rag.corpus.chunking import (
     token_count,
 )
 from customs_rag.corpus.gir_parser import GirRule
-
 from customs_rag.corpus.schemas import REQUIRED_CHUNK_METADATA_KEYS, ChunkDraft
 
 SNAPSHOT_ID = "snap_test_0001"

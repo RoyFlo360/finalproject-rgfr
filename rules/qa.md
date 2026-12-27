@@ -74,13 +74,13 @@ The marker set registered in `pyproject.toml`:
 
 ## 4. Baseline count
 
-- The baseline hermetic suite count after spec 010 is **523 tests**
-  (`uv run pytest -q` → 523 passed, 8 skipped on 2026-12-27). The 8 skipped are
+- The baseline hermetic suite count after spec 011 is **531 tests**
+  (`uv run pytest -q` → 531 passed, 8 skipped on 2026-12-27). The 8 skipped are
   opt-in only: 4 `@postgres` in `tests/integration/test_migrations_0002.py`,
   2 `@postgres` in `tests/integration/test_postgres_store.py`, 2 `@ui`.
 - Current evidence commands at that baseline:
   - `uv run ruff check .` → All checks passed!
-  - `uv run pytest -q` → 523 passed, 8 skipped.
+  - `uv run pytest -q` → 531 passed, 8 skipped.
   - `TEST_DATABASE_URL=postgresql+psycopg://postgres@127.0.0.1:55432/customs_test uv run pytest -q -m postgres` → 6 passed.
   - `uv run pytest -q -m smoke` → 8 passed.
 - Post-ingestion end-to-end check without chat-LLM calls:
@@ -111,8 +111,13 @@ TDD: write the failing test first; the red state is observed, not assumed.
 
 ## 6. CI job order
 
-`lint` (ruff) → `unit+integration` (hermetic) → `contract` → `smoke` (mocked
-LLM) → `security` → `ui` (Playwright, mocked) → `docs` (link/structure check).
+`lint` (ruff) gates everything; then `image` (Docker push, immutable `sha-<commit>`
+tag) and `regression` (hermetic `pytest -q`, no LLM) run in parallel; then
+`smoke` (mocked-LLM smoke subset, docs links, route contract) and `ui-smoke`
+(headless Chromium `@ui` against a static server) run in parallel; then
+`image-verified` promotes the pushed image to `:verified` (and `:latest` on
+`main`) only when `image`, `regression`, `smoke` and `ui-smoke` all succeeded.
+`tests/test_ci_workflow.py` pins the graph; see `docs/operations.md` (CI job graph).
 Heavy or paid jobs (mutation, performance, live LLM, evals) are scheduled or
 manually dispatched, never on every push. Real keys are never in the repo or
 CI logs; only dummy syntactically valid keys for hermetic config tests.

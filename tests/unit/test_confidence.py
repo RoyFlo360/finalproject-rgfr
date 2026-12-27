@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import pytest
+
 from customs_rag.classification.confidence import compute_confidence
 
 THRESHOLD = 0.70
