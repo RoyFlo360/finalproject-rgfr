@@ -57,7 +57,7 @@
 ## Design
 
 - **Lint gate** (`lint`): checkout, `uv python install 3.14`,
-  `uv sync --frozen --all-groups`, `uv run ruff check .`. No `needs`.
+  `uv sync --frozen --all-groups`, `uv run ruff check --no-cache .`. No `needs`.
 - **Image build** (`image`, `needs: lint`): `docker/setup-buildx-action@v4`,
   `docker/login-action@v4` to `ghcr.io` with `GITHUB_TOKEN` (job permission
   `packages: write`), `docker/build-push-action@v7` with
@@ -124,7 +124,7 @@ Run 2026-12-27 on Windows (Python 3.14.3); CI graph verified as data locally and
 
 - `uv run ruff check --no-cache .` → `All checks passed!` (the nine `I001`
   errors from the first CI run are fixed; the cache-free run is what CI does).
-- `uv run pytest -q` → `531 passed, 8 skipped` (8 new tests in
+- `uv run pytest -q` → `532 passed, 8 skipped` (9 tests in
   `tests/test_ci_workflow.py`).
 - `uv run pytest -q -m smoke` → `8 passed`.
 - `uv run pytest -q tests/test_docs_links.py` → `33 passed`.
@@ -133,9 +133,21 @@ Run 2026-12-27 on Windows (Python 3.14.3); CI graph verified as data locally and
 - `uv sync --frozen --all-groups` → OK with the new `ui` group
   (`playwright==1.66.1` resolved in `uv.lock`).
 
-Not verified locally: the GitHub-hosted run itself (the Docker push to GHCR
-needs the workflow run; `docker buildx` was not re-run here) — the graph, tags
-and permissions are pinned by `tests/test_ci_workflow.py`.
+Not verified locally: `docker buildx` was not re-run on this host; CI itself was
+verified by the GitHub Actions runs on PR #1 (see below).
+
+### GitHub Actions follow-up (2026-12-27)
+
+- First runs on the PR: `52135493179` (pull_request) and `52135485111` (push) →
+  success; all six jobs green, including `UI smoke (headless Chromium)`.
+- Five `Node.js 20 is deprecated` warnings came from the pinned action majors;
+  bumped in `5a97064`: `actions/checkout@v7`, `astral-sh/setup-uv@v10.4.2`,
+  `docker/setup-buildx-action@v4`, `docker/login-action@v4`,
+  `docker/build-push-action@v7` (all `using: node24`).
+  `tests/test_ci_workflow.py::test_actions_use_the_node24_majors` pins them.
+- Runs on `5a97064`: `52137061294` (push) and `52137067035` (pull_request) →
+  success; log has 0 `Node.js 20 is deprecated` lines; `image-verified` promoted
+  `ghcr.io/royflo360/finalproject-rgfr:verified` from `sha-5a970641…`.
 
 ## Follow-ups
 

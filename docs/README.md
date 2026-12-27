@@ -7,7 +7,7 @@ decision specs are in [`specs/`](../specs/README.md).
 A document is marked **implemented** when it describes code that exists, and
 **PLANNED — not yet implemented** when it describes a subsystem whose spec is
 accepted but whose code has not landed. Current state: milestones M1–M11 are
-implemented (specs 001–006); the corpus is ingested into Postgres, the API
+implemented (specs 001–011); the corpus is ingested into Postgres, the API
 routers, JS UI and evals exist. Remaining PLANNED items: Logfire export, the
 Redis cache, the reranker enabled by default, review-decision feedback into the
 golden set, and the mutation and performance CI jobs. `docker compose up` was

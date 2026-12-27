@@ -4,7 +4,7 @@ Mexican customs classification RAG (HS / LIGIE fracción / NICO). Decision suppo
 for human review: the LLM is never the final decider. Every answer carries
 citations, a confidence signal and an abstention path.
 
-**Status:** M1–M11 implemented (specs 001–006): ingestion, retrieval,
+**Status:** M1–M11 implemented (specs 001–011): ingestion, retrieval,
 classification API with scope gate and abstention, chat persistence, JS web UI
 and golden-set evals. Logfire export and the Redis cache are not implemented.
 See `plan.md`.
@@ -43,7 +43,7 @@ On first start the API applies migrations and ingests the mounted snapshot
 ## Tests and lint
 
 ```bash
-uv run ruff check .
+uv run ruff check --no-cache .
 uv run pytest -q
 uv run pytest -q -m smoke
 ```

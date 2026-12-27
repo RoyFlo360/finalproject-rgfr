@@ -16,7 +16,7 @@ A change is done only when all of these hold:
 3. Tests exist in the required categories for the change (unit, integration,
    contract, security, maintainability, BDD as applicable); the default suite
    is green and did not shrink.
-4. `uv run ruff check .` is clean.
+4. `uv run ruff check --no-cache .` is clean.
 5. Docs and rules invalidated by the change are updated in the same change
    (see `rules/documentation.md` §3 and `rules/closeout.md`).
 6. The docs link test passes: `tests/test_docs_links.py` (and its
@@ -38,7 +38,7 @@ named.
 Run from the repository root (PowerShell or bash):
 
 ```bash
-uv run ruff check .
+uv run ruff check --no-cache .
 uv run pytest -q
 uv run pytest -q -m smoke
 uv run pytest -q tests/test_docs_links.py
@@ -79,7 +79,7 @@ The marker set registered in `pyproject.toml`:
   opt-in only: 4 `@postgres` in `tests/integration/test_migrations_0002.py`,
   2 `@postgres` in `tests/integration/test_postgres_store.py`, 2 `@ui`.
 - Current evidence commands at that baseline:
-  - `uv run ruff check .` → All checks passed!
+  - `uv run ruff check --no-cache .` → All checks passed!
   - `uv run pytest -q` → 532 passed, 8 skipped.
   - `TEST_DATABASE_URL=postgresql+psycopg://postgres@127.0.0.1:55432/customs_test uv run pytest -q -m postgres` → 6 passed.
   - `uv run pytest -q -m smoke` → 8 passed.

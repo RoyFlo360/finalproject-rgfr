@@ -6,7 +6,7 @@ the checklist form of `rules/documentation.md` §3; when the two differ,
 
 ## 1. Before you stop
 
-1. Run the evidence commands (`rules/qa.md` §2): `uv run ruff check .`,
+1. Run the evidence commands (`rules/qa.md` §2): `uv run ruff check --no-cache .`,
    `uv run pytest -q`, `uv run pytest -q -m smoke`, and
    `docker compose config --quiet` when container files changed.
 2. Update the owning spec's **Verification** section with the commands and

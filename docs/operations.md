@@ -31,7 +31,7 @@ curl http://localhost:8000/v1/health/ready
 ## Tests
 
 ```bash
-uv run ruff check .
+uv run ruff check --no-cache .
 uv run pytest -q
 uv run pytest -q -m smoke
 ```
@@ -82,9 +82,9 @@ scheduled, never on every push.
 
 ## Local Postgres + pgvector
 
-This host has no working Docker, so the local database is a bundled Postgres
-16.2 + pgvector 0.6.2 listening on `127.0.0.1:55432` (Docker was later started
-and the compose stack verified; this local instance remains a second option). Point `.env` at it:
+This host also has a bundled local Postgres
+16.2 + pgvector 0.6.2 listening on `127.0.0.1:55432` as a second option alongside Docker (the compose stack is
+verified). Point `.env` at it:
 
 ```bash
 DATABASE_URL=postgresql+psycopg://postgres@127.0.0.1:55432/customs
@@ -292,5 +292,6 @@ preferences (theme, «Costos de la sesión», «Probar ejemplo») are persisted 
 default and shown only when the Admin Panel toggle enables them. The UI was
 verified
 with headless Chrome against a stub API, and the abstained-card rendering was
-verified in headless Chromium against the running compose stack. The Playwright
-`@ui` suite is skipped without `PLAYWRIGHT_UI=1`.
+verified in headless Chromium against the running compose stack. Locally the
+Playwright `@ui` suite is skipped without `PLAYWRIGHT_UI=1`; in CI the `ui-smoke`
+job runs it in headless Chromium.

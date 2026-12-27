@@ -18,8 +18,7 @@ confidence score, and an abstention path.
 - **Repo:** `https://github.com/RoyFlo360/finalproject-rgfr` (origin), branch
   `main`, workspace `C:\Users\dadan\OneDrive\Documentos\ai_master\final_project`.
   The `.git` was moved here from the empty clone `../finalproject-rgfr`.
-- **State:** M1–M11 are implemented (specs 001–006, commits `4849da3` and
-  `62c205b`, branch `final-proj-v1`, **not pushed**); application code exists
+- **State:** M1–M11 are implemented (specs 001–011, commits `4849da3`, `62c205b`, `045dd65`, `499dfb2`, `fd07499`, `5a97064`, branch `final-proj-v1` **pushed**; PR #1 open against `main` with all checks green); application code exists
   under `src/customs_rag/`, the JS UI in `ui/`, evals in `evals/`, prompt
   templates in `prompts/`. The real snapshot `2026.12.23.r0001` is ingested
   into local Postgres + pgvector (30,235 chunks, all embedded; snapshot
@@ -414,8 +413,8 @@ enforces it. Rule of thumb: if it can bite twice, it becomes a gotcha.
 ## 8. Open items
 
 **None.** Backend design is closed, the UI questions were settled 2026-12-24,
-and milestones M1–M11 are implemented (specs 001–006, commits `4849da3` and
-`62c205b`, not pushed).
+and milestones M1–M11 are implemented (specs 001–011, branch `final-proj-v1`
+pushed, PR #1 open against `main`).
 
 1. **Production UI stack** — **vanilla ES modules**, no build step.
 2. **Chat persistence** — **server-side Postgres** tables `conversations` +
@@ -423,9 +422,8 @@ and milestones M1–M11 are implemented (specs 001–006, commits `4849da3` and
    endpoints in `plan.md` §4.15. The mockup's `localStorage` is mockup-only.
 
 Next steps: the user runs the live chat-LLM tests via the UI; real
-`docker compose up` is still unverified on this host (Docker Desktop fails to
-start) and is validated only by `docker compose config --quiet` and
-`tests/test_docker_setup.py`; Logfire export, the Redis cache (exact + semantic),
+`docker compose up` is verified (2026-12-25, four healthy services); Logfire export, the Redis cache
+exact + semantic,
 reranker default-on, review-decision feedback into the golden set, and the
 mutation/performance CI jobs are not implemented.
 

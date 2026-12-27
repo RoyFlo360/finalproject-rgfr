@@ -146,7 +146,7 @@ domain exception lands with its mapping row here and in `rules/api.md`.
 
 ## 12. Evidence
 
-- Before closing a change: `uv run ruff check .`, `uv run pytest -q`,
+- Before closing a change: `uv run ruff check --no-cache .`, `uv run pytest -q`,
   `uv run pytest -q -m smoke`, `docker compose config --quiet` when the
   container files changed, and the spec's Verification section updated with the
   commands and output. See `rules/qa.md` and `rules/closeout.md`.
