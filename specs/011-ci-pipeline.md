@@ -58,9 +58,9 @@
 
 - **Lint gate** (`lint`): checkout, `uv python install 3.14`,
   `uv sync --frozen --all-groups`, `uv run ruff check .`. No `needs`.
-- **Image build** (`image`, `needs: lint`): `docker/setup-buildx-action@v3`,
-  `docker/login-action@v3` to `ghcr.io` with `GITHUB_TOKEN` (job permission
-  `packages: write`), `docker/build-push-action@v6` with
+- **Image build** (`image`, `needs: lint`): `docker/setup-buildx-action@v4`,
+  `docker/login-action@v4` to `ghcr.io` with `GITHUB_TOKEN` (job permission
+  `packages: write`), `docker/build-push-action@v7` with
   `tags: ghcr.io/royflo360/finalproject-rgfr:sha-${{ github.sha }}`,
   `push: true`, GHA build cache. Also runs `docker compose config --quiet`.
   The tag is the commit SHA, so every push has its own immutable image id.

@@ -107,6 +107,28 @@ def test_final_gate_needs_every_test_job_and_promotes_the_verified_image() -> No
     assert "github.sha" in runs
 
 
+def test_actions_use_the_node24_majors() -> None:
+    """The Node 20 deprecation warnings (2026-12-27) came from the pinned action majors."""
+    workflow = _workflow()
+    uses = [
+        str(step.get("uses", ""))
+        for job in workflow["jobs"].values()
+        for step in job.get("steps", [])
+        if step.get("uses")
+    ]
+    pinned = {
+        "actions/checkout": "v7",
+        "astral-sh/setup-uv": "v10.4.2",
+        "docker/setup-buildx-action": "v4",
+        "docker/login-action": "v4",
+        "docker/build-push-action": "v7",
+    }
+    for action, major in pinned.items():
+        matching = [item for item in uses if item.startswith(action + "@")]
+        assert matching, f"{action} is not used"
+        assert all(item == f"{action}@{major}" for item in matching), matching
+
+
 def test_concurrency_cancels_in_progress_and_top_level_permissions_are_read_only() -> None:
     workflow = _workflow()
     assert workflow["concurrency"]["cancel-in-progress"] is True

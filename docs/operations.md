@@ -46,7 +46,7 @@ markers are skipped unless their prerequisite is set:
 | `live_llm` | `RAG_LIVE_LLM=1` and a real provider key |
 | `ui` | `PLAYWRIGHT_UI=1` and a running server |
 
-The current hermetic suite count is 531 tests (`uv run pytest -q` → 531 passed,
+The current hermetic suite count is 532 tests (`uv run pytest -q` → 532 passed,
 8 skipped; the skips are opt-in: 4 `@postgres` in
 `tests/integration/test_migrations_0002.py`, 2 `@postgres` in
 `tests/integration/test_postgres_store.py`, 2 `@ui` in

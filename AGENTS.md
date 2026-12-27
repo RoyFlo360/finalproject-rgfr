@@ -30,7 +30,7 @@ confidence score, and an abstention path.
   migrations applied, the mounted snapshot auto-ingested on first start
   (30,235 chunks), `/v1/snapshot` 200, `/v1/chunks/...` 200, CORS allow-list
   and the off-topic 422 verified, web UI served on `:8501`, the `@ui` Playwright
-  smoke green (`PLAYWRIGHT_UI=1 UI_BASE_URL=http://localhost:8501`). Suite: 531
+  smoke green (`PLAYWRIGHT_UI=1 UI_BASE_URL=http://localhost:8501`). Suite: 532
   hermetic passed, 8 skipped (opt-in), 8 smoke passed.
   Spec 007 (2026-12-25): the abstained card is colored by the numeric score
   band, shows the rank-1 candidate code when `result` is null, the
