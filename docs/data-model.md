@@ -27,6 +27,7 @@ indexed before or without an embedding. Operator `<=>` (cosine distance).
 | `0001_baseline` | `alembic/versions/0001_baseline.py` | empty |
 | `0002_corpus` | `alembic/versions/0002_corpus.py` | `dataset_snapshots`, `documents`, `chunks`, `corpus_lexicon`, `ingest_runs`; extension `vector`, HNSW index, GIN indexes on Postgres only |
 | `0003_conversations` | `alembic/versions/0003_conversations_reviews_traces.py` | `conversations`, `conversation_messages`, `review_decisions`, `trace_events`, `request_log` (revision id shortened from the 33-character file name) |
+| `0004_request_log_context` | `alembic/versions/0004_request_log_context.py` | `request_log.query_text`, `request_log.result_code` (nullable, spec 020) |
 
 `alembic upgrade head` on local Postgres 16.2 + pgvector 0.6.2 creates 11 tables
 with `chunks.embedding` `vector`, `chunks.content_tsv` `tsvector` generated, and
@@ -242,7 +243,7 @@ Feeds the golden set.
 | `id` | bigserial pk | |
 | `trace_id` | text | index `(trace_id)` |
 | `request_id` | text | |
-| `stage` | text | `scope_gate`, `reformulate`, `retrieve`, `rerank`, `generate`, `guard` |
+| `stage` | text | `scope_gate`, `cache`, `reformulate`, `retrieve`, `rerank`, `generate`, `guard` |
 | `data` | jsonb | stage data: counts, decisions, latency, model, tokens — never query text |
 | `created_at` | timestamptz | |
 
@@ -253,10 +254,14 @@ Feeds the golden set.
 | `request_id` | text pk | |
 | `trace_id` | text | |
 | `status` | text | classification status |
+| `query_text` | text null | original query text for review feedback (spec 020); never logged |
+| `result_code` | text null | chosen result code, null when abstained / no_evidence |
 | `created_at` | timestamptz | |
 
 `POST /v1/reviews/{request_id}` returns 404 when the id is absent from this
-table.
+table. The migration `0004_request_log_context` adds nullable `query_text` and
+`result_code` so a review decision can be exported into a golden-set case
+(`evals/review_feedback.py`, `scripts/export_review_cases.py`, spec 020).
 
 ## Query-time read patterns
 

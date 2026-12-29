@@ -54,7 +54,7 @@ class Settings(BaseSettings):
     # --- retrieval ----------------------------------------------------------
     RETRIEVAL_TOP_K: int = Field(default=8, gt=0, le=100)
     RRF_K: int = Field(default=60, gt=0)
-    RERANK_ENABLED: bool = False
+    RERANK_ENABLED: bool = True
     RERANK_MODEL: str = "cross-encoder/mmarco-mMiniLMv2-L12-H384-v1"
     HNSW_EF_SEARCH: int = Field(default=40, gt=0)
 
@@ -81,8 +81,14 @@ class Settings(BaseSettings):
 
     # --- cache --------------------------------------------------------------
     CACHE_ENABLED: bool = True
+    CACHE_LOG_ONLY: bool = False
     SEMANTIC_CACHE_THRESHOLD: float = Field(default=0.92, ge=0, le=1)
     CACHE_TTL_SECONDS: int = Field(default=86400, gt=0)
+
+    # --- Logfire export (spec 017) ------------------------------------------
+    LOGFIRE_ENABLED: bool = True
+    LOGFIRE_TOKEN: str | None = None
+    LOGFIRE_SERVICE_NAME: str = "paca"
 
     # --- prices (USD per 1M tokens) ----------------------------------------
     PRICE_DEEPSEEK_FLASH_IN: float = 0.15

@@ -19,10 +19,20 @@ router = APIRouter(prefix="/v1", tags=["classification"])
 log = structlog.get_logger()
 
 
-def _record(repo: Any, request_id: str, trace_id: str, status: str) -> None:
+def _record(
+    repo: Any,
+    request_id: str,
+    trace_id: str,
+    status: str,
+    *,
+    query_text: str | None = None,
+    result_code: str | None = None,
+) -> None:
     """Write the request_log row; failing to record must never break the response."""
     try:
-        repo.record_request(request_id, trace_id, status)
+        repo.record_request(
+            request_id, trace_id, status, query_text=query_text, result_code=result_code
+        )
     except Exception as exc:  # noqa: BLE001 - logging is best effort
         log.warning("request_log_failed", error_type=type(exc).__name__)
 
@@ -47,5 +57,12 @@ async def classify(
         body, request_id=state.request_id, trace_id=state.trace_id
     )
     mark_classification(request, answer)
-    _record(repo, answer.request_id, answer.trace_id, answer.status)
+    _record(
+        repo,
+        answer.request_id,
+        answer.trace_id,
+        answer.status,
+        query_text=body.query,
+        result_code=answer.result.code if answer.result is not None else None,
+    )
     return answer

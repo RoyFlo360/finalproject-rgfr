@@ -8,10 +8,11 @@ decision specs are in [`specs/`](../specs/README.md).
 A document is marked **implemented** when it describes code that exists, and
 **PLANNED — not yet implemented** when it describes a subsystem whose spec is
 accepted but whose code has not landed. Current state: milestones M1–M11 are
-implemented (specs 001–015, including the PACA product name and agent trace log files); the corpus is ingested into Postgres, the API
-routers, JS UI and evals exist. Remaining PLANNED items: Logfire export, the
-Redis cache, the reranker enabled by default, review-decision feedback into the
-golden set, and the mutation and performance CI jobs. `docker compose up` was
+implemented (specs 001–022, including the PACA product name, agent trace log
+files, prompt-injection refusal, Logfire export, Redis response cache, reranker
+default-on, review feedback exporter, scheduled quality workflows and usage
+ledger/metrics); the corpus is ingested into Postgres, the API routers, JS UI and
+evals exist. `docker compose up` was
 verified on 2026-12-25 (four healthy services, migrations applied, auto-ingest
 30,235 chunks, `/v1/snapshot` 200).
 
@@ -22,22 +23,22 @@ verified on 2026-12-25 (four healthy services, migrations applied, auto-ingest
    correlation ids. **Implemented**.
 2. [`data-model.md`](data-model.md) — Postgres/pgvector schema, chunk metadata
    contract, provenance. **Implemented** (migrations `0002_corpus`,
-   `0003_conversations`).
+   `0003_conversations`, `0004_request_log_context`).
 3. [`pipeline.md`](pipeline.md) — the eight-stage ingestion pipeline, cleaning
    routes, replace/append, GIR extraction. **Implemented**.
 4. [`chunking.md`](chunking.md) — `hierarchical_structural` strategy, all
    levels, text format, metadata, chunk ids. **Implemented**.
 5. [`retrieval.md`](retrieval.md) — hybrid search, RRF, optional rerank, rate
-   filter path, degradation. **Implemented** (reranker off by default).
+   filter path, degradation. **Implemented** (reranker enabled by default, spec 019).
 6. [`classification.md`](classification.md) — scope gate, query processing,
    confidence rubric, abstention, citations, guardrails, answer statuses.
    **Implemented**.
 7. [`data-flows.md`](data-flows.md) — ingestion, classify, chat and
    degradation flows. **Implemented**.
 8. [`observability.md`](observability.md) — structlog, trace events, Logfire
-   redaction, metrics. Logging, correlation, events and the Postgres trace sink
-   are **implemented**; Logfire export and the metrics/usage ledger are
-   **PLANNED**.
+   redaction, metrics. Logging, correlation, events, the Postgres trace sink,
+   agent trace log files, Logfire export, the usage ledger and the metrics
+   are **implemented**.
 9. [`operations.md`](operations.md) — local run, Postgres, compose, migrations,
    ingestion, settings. **Implemented**.
 10. [`technologies.md`](technologies.md) — dependencies, models, prices, caps.
@@ -58,7 +59,7 @@ verified on 2026-12-25 (four healthy services, migrations applied, auto-ingest
 | [`chunking.md`](chunking.md) | strategy, text format, metadata keys, chunk ids, uploads | implemented |
 | [`retrieval.md`](retrieval.md) | vector + lexical SQL, RRF, rerank, rate filter, degradation | implemented |
 | [`classification.md`](classification.md) | scope gate, query processing, confidence, abstention, citations, guardrails | implemented |
-| [`observability.md`](observability.md) | structlog, trace events, agent trace log files, never-logged, Logfire, metrics | logging, events, trace sink and agent trace logs implemented; Logfire, usage ledger and metrics PLANNED |
+| [`observability.md`](observability.md) | structlog, trace events, agent trace log files, never-logged, Logfire, metrics | logging, events, trace sink, agent trace logs, Logfire export, usage ledger and metrics implemented |
 | [`operations.md`](operations.md) | local run, Postgres, compose, migrations, ingestion, settings | implemented |
 | [`technologies.md`](technologies.md) | dependencies, models, prices, limits | implemented |
 | [`migration.md`](migration.md) | reference projects, DuckDB contract, GIR pages, deviations, NOTICE | implemented (record) |

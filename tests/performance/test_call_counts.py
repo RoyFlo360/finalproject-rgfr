@@ -2,6 +2,7 @@
 # ruff: noqa: I001 - red phase: the modules imported here do not exist yet.
 from __future__ import annotations
 
+import pytest
 from fastapi.testclient import TestClient
 
 from customs_rag.api.main import create_app
@@ -19,6 +20,8 @@ from customs_rag.shared.dependencies import (
     get_classification_repository, get_classification_service, get_lexicon_provider,
     get_trace_sink)
 from tests.conftest import build_settings
+
+pytestmark = pytest.mark.performance
 
 LEXICON = frozenset({"leche", "polvo", "descremada"})
 REFUSAL = "dame la receta de la tarta de manzana"

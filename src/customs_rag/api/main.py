@@ -21,10 +21,13 @@ from customs_rag.api.routers import (
     conversations,
     health,
     ingest,
+    metrics,
     reviews,
     snapshot,
     trace,
+    usage,
 )
+from customs_rag.observability.logfire import configure_logfire
 from customs_rag.observability.logging import configure_logging
 from customs_rag.shared.config import Settings, get_settings
 from customs_rag.shared.product import PRODUCT_DISPLAY_NAME, PRODUCT_FULL_NAME, PRODUCT_NAME
@@ -95,6 +98,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         lifespan=lifespan,
     )
     app.state.settings = settings
+    configure_logfire(settings, app=app)
 
     app.add_middleware(
         CORSMiddleware,
@@ -117,4 +121,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(trace.router)
     app.include_router(chunks.router)
     app.include_router(snapshot.router)
+    app.include_router(usage.router)
+    app.include_router(metrics.router)
     return app

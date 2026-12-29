@@ -10,8 +10,11 @@ contextvars, `events.emit` (`src/customs_rag/observability/events.py`), the
 `NoopTraceSink`, `FakeTraceSink`, `PostgresTraceSink`), the agent trace log
 sink (`src/customs_rag/observability/agent_trace.py`: `AgentTraceSink`), the
 `trace_events` table written by `POST /v1/classify` (migration
-`0003_conversations`). Logfire export, the metrics and the usage ledger are
-PLANNED — not yet implemented.
+`0003_conversations`), the guarded Logfire export
+(`src/customs_rag/observability/logfire.py`), the in-process usage ledger
+(`src/customs_rag/observability/usage_ledger.py`), the metrics aggregation
+(`src/customs_rag/observability/metrics.py`) and the read-only `GET /v1/usage`
+and `GET /v1/metrics` routes (spec 022).
 
 ## Structured logging
 
@@ -38,7 +41,8 @@ contextvars and echoes them as `X-Request-Id` and `X-Trace-Id`.
   `request_id`, `trace_id`, stage, counts, latency.
 - Errors are logged as structured `error` events with the exception type and a
   truncated message (≤ 400 characters), plus request id and stage. There is no
-  vendor; Logfire receives the exception span and the event.
+  vendor; when Logfire is configured (token present) the FastAPI instrumentation
+  captures exception spans, otherwise nothing is exported.
 
 ## Trace events
 
@@ -54,6 +58,7 @@ One `trace_events` row per stage, in this order:
 | Stage | Typical `data` |
 | --- | --- |
 | `scope_gate` | decision, reason_code, via, llm_calls, cached, chars, query_hash |
+| `cache` | hit (`true`/`false`), kind (`exact`/`semantic`), similarity (spec 018) |
 | `reformulate` | model, prompt_version, variant count, source (`llm` or `fallback`), chars, query_hash |
 | `retrieve` | variant count, candidate count, latency_ms, used_rate_filter |
 | `rerank` | enabled, top_k, latency_ms, model |
@@ -124,32 +129,50 @@ The chat tables store `query_text` in Postgres because the chat must replay;
 that is a database record, not a log, and it is still redacted before Logfire
 export.
 
-## Logfire export (PLANNED — not yet implemented)
+The response cache never stores the query text in a key: the exact key is a
+SHA-256 hex digest (`exact_key`), and the semantic hash carries the hex
+`bucket_tag` plus the embedding (`src/customs_rag/classification/cache.py`, spec 018).
 
-- Pydantic Logfire receives trace events and exception spans.
-- Query text is redacted before export: only hashes, counts and shapes leave
-  the process.
-- Logfire export is off when no token is configured.
+## Logfire export (spec 017)
 
-## Metrics (PLANNED — not yet implemented)
+- `configure_logfire(settings, app=None)` (`src/customs_rag/observability/logfire.py`)
+  is called in `create_app`: it is a no-op (no import, returns `False`) when
+  `LOGFIRE_ENABLED=false` or `LOGFIRE_TOKEN` is empty; with a token it lazily
+  imports `logfire`, calls `logfire.configure(service_name=…, token=…,
+  send_to_logfire="if-token-present", console=False)` and instruments FastAPI and
+  httpx. Any failure is logged as `logfire_configure_failed` and swallowed.
+- `LogfireTraceSink` wraps the trace sink (`get_trace_sink`): each stage event is
+  forwarded to the downstream sink and emitted to Logfire as `trace_<stage>`
+  with `redact_fields` — never-logged keys (`query`, `query_text`, `text`,
+  `system`, `user`, `prompt`, `payload`, `response`, `headers`, `api_key`)
+  dropped, every value capped at 400 characters.
+- Settings: `LOGFIRE_ENABLED` (default `true`), `LOGFIRE_TOKEN` (empty → off),
+  `LOGFIRE_SERVICE_NAME` (`paca`).
 
-Computed from `trace_events`, `ingest_runs` and evals; no Prometheus:
+## Metrics (spec 022)
 
-- latency per stage and total;
-- retrieval hit rate and candidate counts;
-- abstention rate and `no_evidence` rate;
-- citation coverage and unsupported claims removed;
-- scope-gate refusal counts and classifier fallback counts;
-- token and cost totals per request from the usage ledger;
-- off-topic refusal precision and false-positive rate from the evals.
+- `GET /v1/metrics` returns `requests`, `status_counts`, `abstention_rate`,
+  `scope_gate_refusals`, `scope_gate_degraded`, `retrieval_candidate_avg`,
+  `citation_coverage_avg`, `stage_latency_ms`, `cache_hits`, `cache_misses` and
+  `usage` (the ledger totals).
+- `compute_metrics(trace_events, request_log, usage_totals)` is pure;
+  `collect_metrics(engine, usage_totals)` reads `trace_events` and `request_log`
+  with SQLAlchemy and returns zero-filled metrics with a `metrics_unavailable`
+  warning when a table is missing. The hermetic provider (`LLM_FAKE`) returns the
+  zero-filled shape with the ledger totals. No Prometheus.
 
-## Usage ledger (PLANNED — not yet implemented)
+## Usage ledger (spec 022)
 
-Per request: `tokens_in`, `tokens_out`, `cache_hit`, `model`, `cost_usd`
-(prices from settings, rounded to 6 decimals), echoed in the response
-`generation` block and stored with the message answer. The scope-gate call is
-booked under event `scope_gate`. The `generation` cost fields are already stored
-on messages; a separate ledger table is not implemented.
+- `UsageLedger` (`src/customs_rag/observability/usage_ledger.py`) is a
+  thread-safe in-process ledger: `record(event, model=…, tokens_in=…,
+  tokens_out=…, cost_usd=…, cache_hit=…)` and `totals()` returning `calls`,
+  `cache_hits`, `input_tokens`, `output_tokens`, `total_tokens`, `cost_usd`
+  (6 decimals) and `by_event`.
+- `ClassificationService` books `classification` per run (cache hit → zero
+  tokens/cost, `cache_hit=true`); `ScopeGate` books `scope_gate` per classifier
+  call. `GET /v1/usage` returns the running totals; a restart starts at zero.
+  Per-request cost is already persisted on `conversation_messages.answer_json`
+  and `generation` in the response.
 
 ## What exists today
 
@@ -160,8 +183,14 @@ on messages; a separate ledger table is not implemented.
 - `src/customs_rag/observability/agent_trace.py` — `AgentTraceSink` (file per
   call), `render_trace`, `finish_call`, `level_for_outcome`; wired by
   `AgentTraceMiddleware` in `src/customs_rag/api/agent_trace.py`.
+- `src/customs_rag/observability/logfire.py` — `configure_logfire`,
+  `LogfireTraceSink`, `redact_fields`, `wrap_with_logfire` (spec 017).
+- `src/customs_rag/observability/usage_ledger.py` — `UsageLedger` (spec 022).
+- `src/customs_rag/observability/metrics.py` — `compute_metrics`, `collect_metrics`
+  (spec 022).
+- `GET /v1/usage` and `GET /v1/metrics` — read-only routes in
+  `src/customs_rag/api/routers/usage.py` and `metrics.py` (spec 022).
 - `CorrelationMiddleware` in `src/customs_rag/api/main.py` — ids, contextvars,
   echoed headers.
 - `trace_events` and `request_log` tables (migration `0003_conversations`),
   populated by `ClassificationService`; `GET /v1/trace/{trace_id}` reads them.
-- PLANNED — not yet implemented: Logfire integration, the metrics.

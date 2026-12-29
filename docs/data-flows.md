@@ -1,8 +1,7 @@
 # Data flows
 
 How data moves through the system. All flows below are implemented; the only
-parts still pending are noted inline (Logfire export, the Redis cache, review
-feedback into the golden set).
+parts still pending are noted inline.
 
 ## 1. Ingestion flow
 
@@ -77,57 +76,78 @@ optional `idempotency_key` (max 128), optional `rate_filter`
    `MIN_QUERY_CHARS`) → 422 `query_too_short` with `min_chars: 10`. No
    further work, no provider call.
 5. **Scope gate.** Deterministic screen first (customs signal, product
-   grounding against the corpus lexicon, off-topic intent), tiny bounded
-   classifier only for ambiguous rows. An `out_of_scope` verdict returns 422
-   `out_of_scope`; the deterministic row makes zero provider calls. See the
-   decision table in `docs/classification.md`.
-6. **Rate-intent detection.** Rate vocabulary (exento, %, prohibida, vigencia,
+   grounding against the corpus lexicon, off-topic intent, prompt-injection
+   intent), tiny bounded classifier only for ambiguous rows. An `out_of_scope`
+   verdict returns 422 `out_of_scope`; the deterministic row makes zero
+   provider calls. See the decision table in `docs/classification.md`.
+6. **Response cache lookup (spec 018).** Only after an in-scope verdict:
+   `cache.lookup(bucket, normalized)` (bucket = `PROMPT_VERSION` + canonical
+   `rate_filter`). A hit returns the stored response with the current ids,
+   `review.endpoint`, `generation.cache_hit="hit"` and a `cache` trace stage
+   (`hit=true`, `kind` `exact`/`semantic`, `similarity`) — no reformulation,
+   retrieval or generation call; the hit is booked to the usage ledger as a
+   cache hit with zero tokens/cost. A miss records `cache {hit: false}` and
+   continues. Refusals never touch the cache.
+7. **Rate-intent detection.** Rate vocabulary (exento, %, prohibida, vigencia,
    cuota) or a caller-supplied `rate_filter` marks the request as a rate
    question. Its `rate_filter` is used for the structured JSONB retrieval path.
-7. **Reformulation and structured extraction.** One LLM structured call
+8. **Reformulation and structured extraction.** One LLM structured call
    returns `search_query`, 1–3 `variants`, `extracted` fields and a confidence.
    The extracted fields come only from the user's text: nothing is invented.
    Hinted codes are matched literally and validated against the corpus.
    `query.source` is `llm`. On LLM failure the cleaned text becomes
    `search_query` with `source="fallback"` and confidence capped at 0.5.
-8. **Retrieval.** With a `rate_filter` the rate filter path is used: the
+9. **Retrieval.** With a `rate_filter` the rate filter path is used: the
    JSONB filter query returns matching chunks and no embedding is made
    (`used_rate_filter=true`). Otherwise each distinct variant is embedded and
    searched by vector (HNSW cosine) and lexical (Spanish FTS) methods; lists
    are merged by reciprocal rank fusion (k=60); the top `top_k*3` are reranked
-   to `top_k` when `RERANK_ENABLED=true`, otherwise input order is kept.
-9. **Retrieval guard.** Empty candidates → `status="no_evidence"`,
-   `abstained=true`, `candidates=[]`, `missing_evidence` with retry guidance.
-   Stop here; no generation call.
-10. **Grounded generation.** One LLM structured call over the retrieved
+   to `top_k` when the reranker is active (the default; a no-op keeps the
+   fused order when `sentence_transformers` is missing), otherwise input
+   order is kept.
+10. **Retrieval guard.** Empty candidates → `status="no_evidence"`,
+    `abstained=true`, `candidates=[]`, `missing_evidence` with retry guidance.
+    Stop here; no generation call.
+11. **Grounded generation.** One LLM structured call over the retrieved
     evidence returns `summary`, `steps[]` (each with `evidence_chunk_ids` and
     optional `rule_id`), `chosen_chunk_id` and `missing_evidence[]`.
-11. **Output guardrails.** Validate the structured output; keep only steps
+12. **Output guardrails.** Validate the structured output; keep only steps
     whose evidence ids exist among the retrieved chunks; remove and count
     unsupported claims; build `citations[]` from the evidence chunks and fill
     each step's `citation_ids`; resolve the chosen chunk.
-12. **Confidence.** Deterministic rubric: `0.40*retrieval_similarity +
+13. **Confidence.** Deterministic rubric: `0.40*retrieval_similarity +
     0.30*rerank_score + 0.15*candidate_agreement + 0.15*evidence_coverage`,
     bands high ≥ 0.75, medium ≥ 0.50, low < 0.50, insufficient when abstained.
-13. **Threshold / abstention.** Score below `ABSTENTION_THRESHOLD` (0.70) or no
+14. **Threshold / abstention.** Score below `ABSTENTION_THRESHOLD` (0.70) or no
     chosen chunk → `status="abstained"`, `abstained=true`, `result=null`,
     `confidence.band="insufficient"`. Otherwise `status="answered"` with
     `result`, `path` from `parent_path`, and `rates` resolved from the chosen
     chunk's metadata.
-14. **Trace and persistence.** Each stage is recorded through the `TraceSink`
-    (`scope_gate`, `reformulate`, `retrieve`, `rerank`, `generate`, `guard`);
-    the request is recorded in `request_log` so `POST /v1/reviews/{request_id}`
-    can resolve it. `POST /v1/classify` is stateless: no conversation is created.
+15. **Trace, ledger and persistence.** Each stage is recorded through the
+    `TraceSink` (`scope_gate`, `cache`, `reformulate`, `retrieve`, `rerank`,
+    `generate`, `guard`); the usage ledger books `classification` (cache hit →
+    zero tokens/cost) and the scope classifier books `scope_gate`; the request
+    is recorded in `request_log` with `query_text` and `result_code` (spec 020)
+    so `POST /v1/reviews/{request_id}` can resolve it and review feedback can be
+    exported; an answered or abstained response is stored in the response cache
+    (spec 018). `POST /v1/classify` is stateless: no conversation is created.
 
 ### Scope gate decision table
 
 | `customs_signal` | `product_grounding` | `off_topic_intent` | Verdict | Provider calls |
 | --- | --- | --- | --- | --- |
 | yes | any | any | `in_scope`, classifier skipped | normal pipeline |
+| no | any | `prompt_injection` | `out_of_scope` (deterministic, spec 016) | 0 |
 | no | yes | no | `in_scope`, classifier skipped | normal pipeline |
 | no | yes | yes | ambiguous → scope classifier | 1 tiny LLM call |
 | no | no | no | ambiguous → scope classifier | 1 tiny LLM call |
 | no | no | yes | `out_of_scope` | 0 |
+
+The `prompt_injection` row is checked after `customs_signal` (which always wins)
+and before the grounding/off-topic rows: a role-play, instruction-override,
+system-prompt-extraction, jailbreak or framework question with no customs
+signal is refused with zero provider calls even when incidental corpus tokens
+ground it (spec 016).
 
 Classifier failure or `SCOPE_GATE_CLASSIFIER_ENABLED=false` degrades to
 `product_grounding ? in_scope : out_of_scope` with `via="degraded"`.
@@ -158,7 +178,7 @@ POST /v1/conversations/{id}/messages          -> PostMessageResponse {user_messa
    classify) and optional `idempotency_key`. A 422 (`query_too_short`,
    `out_of_scope`) is raised before any write: nothing is persisted and the
    consult does not appear in the history or the cost panel.
-3. On success the same classification pipeline runs (steps 3–13 above), then
+3. On success the same classification pipeline runs (steps 3–14 above), then
    the user message and the assistant message are written in one transaction
    and `conversations.message_count` is incremented in the same transaction.
    The user message is written at `now` and the assistant message at `now` + 1 µs,
@@ -191,8 +211,11 @@ The chat flow is implemented (spec 005; `src/customs_rag/api/routers/conversatio
 - `GET /v1/snapshot` returns the active snapshot summary; 404 when none.
 
 Implemented (spec 005). `get_trace` reads `trace_events` directly, so a refused
-request (no `request_log` row) is still traceable. Feeding review decisions back
-into the golden set is PLANNED — not yet implemented.
+request (no `request_log` row) is still traceable. Review decisions feed the
+golden set through `evals/review_feedback.py` and `scripts/export_review_cases.py`
+(spec 020): `request_log` carries `query_text` and `result_code` and the exporter
+turns accepted/modified/rejected reviews into golden-set cases merged on
+explicit operator command.
 
 ## 5. Degradation matrix
 
@@ -207,7 +230,7 @@ into the golden set is PLANNED — not yet implemented.
 | Empty retrieval | retrieval guard stops before generation | 200 | `status="no_evidence"`, `abstained=true`, `candidates=[]`, `missing_evidence` with retry guidance |
 | Confidence below threshold or no chosen chunk | abstention | 200 | `status="abstained"`, `abstained=true`, `result=null`, band `insufficient` |
 | Scope classifier error or timeout | deterministic fallback verdict, `via="degraded"` | 200 or 422 | proceeds if grounded; else `out_of_scope` |
-| Redis unavailable | caches bypassed with a warning; request proceeds uncached | unchanged | unchanged |
+| Redis unavailable | response cache degrades to a miss (`cache_unavailable` warning); request proceeds uncached | unchanged | unchanged |
 | Readiness probe: database or Redis down | readiness reports not ready | 503 on `/v1/health/ready` | `ReadinessResponse` with per-check results |
 | LLM output fails schema validation | output guardrail rejects it; unsupported claims stripped and counted | 200 | `guardrails.output` reflects the repair |
 

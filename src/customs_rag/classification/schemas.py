@@ -245,6 +245,7 @@ class ScopeVerdict(BaseModel):
     reason_code: Literal[
         "product_classification",
         "rate_question",
+        "prompt_injection",
         "recipe",
         "dining_recommendation",
         "chitchat",

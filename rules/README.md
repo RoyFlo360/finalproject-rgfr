@@ -47,11 +47,12 @@ A conflict is a defect in the lower source; fix it in the same change.
 
 ## Status
 
-The project is at M11: milestones M1–M11 are implemented (specs 001–013) —
+The project is at M11: milestones M1–M11 are implemented (specs 001–022) —
 corpus ingestion, retrieval, classification API, chat/reviews/trace,
-observability trace sink, the JS UI and evals. Logfire export, the Redis cache,
-reranker default, review-decision feedback into the golden set and the
-mutation/performance CI jobs remain PLANNED — not yet implemented. Every rule
+observability trace sink, the JS UI and evals, plus prompt-injection refusal,
+Logfire export, the Redis response cache, reranker default-on, review feedback
+into the golden set, the scheduled quality workflows (performance + mutation)
+and the usage ledger/metrics. Every rule
 file is active; the CLAUDE.md and mockup files are not rule sources. The
 docs link test (`tests/test_docs_links.py`) enforces that this index and the
 docs index link every file in their folder.

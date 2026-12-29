@@ -112,11 +112,11 @@ normalization before fusion.
 
 ## Optional reranking
 
-- `RERANK_ENABLED` defaults to `false`. The default cross-encoder model is
+- `RERANK_ENABLED` defaults to `true` (spec 019). The default cross-encoder model is
   `cross-encoder/mmarco-mMiniLMv2-L12-H384-v1`.
 - The cross-encoder is lazy-imported inside the adapter (`sentence_transformers`).
-  When the flag is off, or the import fails, a no-op reranker returns the input
-  order unchanged.
+  When the flag is off, or the import fails (`reranker_unavailable` warning logged),
+  a no-op reranker returns the input order unchanged.
 - `FakeReranker` (deterministic by chunk order) is the default test double;
   tests never import a real model.
 
@@ -151,7 +151,7 @@ way rate questions are answered from the corpus.
 | --- | --- | --- |
 | `RETRIEVAL_TOP_K` | `8` | final candidate count |
 | `RRF_K` | `60` | RRF constant |
-| `RERANK_ENABLED` | `false` | enable the cross-encoder |
+| `RERANK_ENABLED` | `true` | enable the cross-encoder |
 | `RERANK_MODEL` | `cross-encoder/mmarco-mMiniLMv2-L12-H384-v1` | reranker model name |
 | `HNSW_EF_SEARCH` | `40` | HNSW search effort per query |
 | `EMBEDDING_DIMENSIONS` | `1536` | query embedding dimension |
@@ -163,15 +163,16 @@ way rate questions are answered from the corpus.
 | Searcher raises (DB or index failure) | raised as `RetrievalUnavailableError`; routers map it to 503 `dependency_unavailable` |
 | Embedder fails during query embedding | `EmbedderError`; routers map it to 503 |
 | Empty result | `candidates=[]`; the caller returns `status="no_evidence"` |
-| Reranker unavailable (flag off or import error) | no-op reranker keeps fused order |
-| Redis cache unavailable | retrieval runs uncached; warning logged |
+| Reranker unavailable (flag off or import error) | no-op reranker keeps fused order (`reranker_unavailable` warning) |
+| Redis cache unavailable | response cache returns a miss (`cache_unavailable` warning); request proceeds uncached |
 
 ## Test doubles
 
 - `FakeSearcher(vector_hits, lexical_hits, rate_hits)` returns scripted
   `ScoredChunk` lists and records call arguments.
 - `FakeReranker(reverse=False)` deterministic.
-- No-op reranker is the default in hermetic tests (`RERANK_ENABLED=false`).
+- No-op reranker is the default in hermetic tests (no `sentence_transformers`
+  installed or `RERANK_ENABLED=false`).
 
 ## What exists today
 
@@ -179,5 +180,7 @@ Implemented (spec 003): `RetrievalService`, `rrf_fuse`, the rerank factory
 (`CrossEncoderReranker`, `NoopReranker`, `build_reranker`), the
 `PostgresChunkSearcher` adapter and the fakes. The no-LLM e2e
 (`scripts/e2e_no_llm.py`: 22 checks passed, `04021001` / `0402100100` top-1)
-verified the path; current suite baseline is in `rules/qa.md` (547 hermetic
-passed, 8 skipped). Real reranking stays off by default.
+verified the path; current suite baseline is in `rules/qa.md` (765 hermetic
+passed, 9 skipped). Reranking is enabled by default and degrades to a no-op when
+the optional `sentence_transformers` package is absent (`reranker_unavailable`
+warning).

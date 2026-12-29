@@ -25,6 +25,7 @@ dependencies = [
     "openai>=1.0",
     "litellm>=1.83,<2",
     "tiktoken>=0.7",
+    "logfire[fastapi,httpx]>=6.0.1",
 ]
 
 [dependency-groups]
@@ -58,6 +59,7 @@ markers = [
     "live_llm: calls a real provider; only with RAG_LIVE_LLM=1",
     "real_data: reads the arancel-mx snapshot on disk; skipped when absent",
     "ui: Playwright UI tests; needs PLAYWRIGHT_UI=1 and a running server",
+    "performance: bounded performance tests (deterministic fakes; scheduled job)",
 ]
 
 [tool.ruff]
@@ -67,3 +69,16 @@ target-version = "py314"
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP"]
 ignore = ["E501"]
+
+# Mutation scope (spec 021): decision-logic modules only, hermetic test suite.
+[tool.mutmut]
+source_paths = [
+    "src/customs_rag/classification/confidence.py",
+    "src/customs_rag/classification/guardrails.py",
+    "src/customs_rag/classification/scope_gate.py",
+    "src/customs_rag/retrieval/fusion.py",
+    "src/customs_rag/retrieval/rerank.py",
+    "src/customs_rag/corpus/normalization.py",
+    "src/customs_rag/corpus/chunking.py",
+]
+pytest_add_cli_args_test_selection = ["tests"]

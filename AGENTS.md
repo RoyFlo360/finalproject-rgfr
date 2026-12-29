@@ -20,19 +20,19 @@ confidence score, and an abstention path.
 - **Repo:** `https://github.com/RoyFlo360/finalproject-rgfr` (origin), branch
   `main`, workspace `C:\Users\dadan\OneDrive\Documentos\ai_master\final_project`.
   The `.git` was moved here from the empty clone `../finalproject-rgfr`.
-- **State:** M1–M11 are implemented (specs 001–015, commits `4849da3`, `62c205b`, `045dd65`, `499dfb2`, `fd07499`, `5a97064`, `f7b0617`, `2afbbba`, branch `final-proj-v1` **pushed**; PR #1 open against `main` with all checks green); application code exists
+- **State:** M1–M11 are implemented (specs 001–022, commits `4849da3`, `62c205b`, `045dd65`, `499dfb2`, `fd07499`, `5a97064`, `f7b0617`, `2afbbba`, `b5d5bd6`, branch `final-proj-v1`; PR #1 open against `main` with all checks green on `2afbbba`); application code exists
   under `src/customs_rag/`, the JS UI in `ui/`, evals in `evals/`, prompt
   templates in `prompts/`. The real snapshot `2026.12.23.r0001` is ingested
   into local Postgres + pgvector (30,235 chunks, all embedded; snapshot
-  `snap_8a81439ca5ef`, state `active`); the 86-case golden set and migration
-  `0003_conversations` exist. The no-LLM e2e passes 22/22
+  `snap_8a81439ca5ef`, state `active`); the 86-case golden set and migrations
+  `0003_conversations` + `0004_request_log_context` exist. The no-LLM e2e passes 22/22
   (`uv run python scripts/e2e_no_llm.py`). **Docker works on this host since
   2026-12-25:** `docker compose up --build -d` has all four services healthy,
   migrations applied, the mounted snapshot auto-ingested on first start
   (30,235 chunks), `/v1/snapshot` 200, `/v1/chunks/...` 200, CORS allow-list
   and the off-topic 422 verified, web UI served on `:8501`, the `@ui` Playwright
-  smoke green (`PLAYWRIGHT_UI=1 UI_BASE_URL=http://localhost:8501`). Suite: 573
-  hermetic passed, 8 skipped (opt-in), 8 smoke passed.
+  smoke green (`PLAYWRIGHT_UI=1 UI_BASE_URL=http://localhost:8501`). Suite: 765
+  hermetic passed, 9 skipped (opt-in), 8 smoke passed.
   Spec 007 (2026-12-25): the abstained card is colored by the numeric score
   band, shows the rank-1 candidate code when `result` is null, the
   reformulation call uses `min(1024, LLM_MAX_OUTPUT_TOKENS)`, and
@@ -76,9 +76,29 @@ confidence score, and an abstention path.
   `AGENT_TRACE_LOG_ENABLED`/`AGENT_TRACE_LOG_DIR`, compose mount
   `./evals/logs_agent_trace:/srv/agent-traces`; tests in
   `tests/unit/test_agent_trace.py` (suite 573).
-- **Next steps:** the user runs live chat-LLM tests via the UI; Logfire export,
-  the Redis cache, reranker default-on, review-decision feedback into the golden
-  set and the mutation/performance CI jobs are not implemented.
+  Spec 016 (2026-12-29): prompt-injection and meta-instruction refusal in the
+  scope gate (`PROMPT_INJECTION_PATTERNS`, `prompt_injection_intent`,
+  `reason_code=prompt_injection`, zero provider calls); the classifier prompt
+  is `scope_gate/v2`; function words join `STOPWORDS`.
+  Spec 017 (2026-12-29): guarded Logfire export (`observability/logfire.py`,
+  `LOGFIRE_ENABLED`/`LOGFIRE_TOKEN`/`LOGFIRE_SERVICE_NAME`, `LogfireTraceSink`
+  with redaction).
+  Spec 018 (2026-12-29): Redis exact + semantic response cache
+  (`classification/cache.py`, `CACHE_LOG_ONLY`, `generation.cache_hit`).
+  Spec 019 (2026-12-29): `RERANK_ENABLED` default `true` (lazy optional
+  cross-encoder, no-op with `reranker_unavailable` warning when absent).
+  Spec 020 (2026-12-29): migration `0004_request_log_context` (`request_log.`
+  `query_text`/`result_code`), `evals/review_feedback.py`,
+  `scripts/export_review_cases.py`.
+  Spec 021 (2026-12-29): `.github/workflows/quality.yml` (dispatch + weekly
+  schedule: `performance` marker + mutmut decision-logic scope),
+  `tests/evals/test_golden_thresholds.py` (`@real_data` + `@postgres`).
+  Spec 022 (2026-12-29): `observability/usage_ledger.py`, `metrics.py`,
+  `GET /v1/usage`, `GET /v1/metrics`.
+- **Next steps:** the user runs live chat-LLM tests via the UI; the
+  remaining non-hermetic verifications are a live Logfire export, a live Redis
+  Stack round-trip, real cross-encoder inference, the `@postgres` tests, the
+  golden threshold gate and a GitHub Actions dispatch of `quality.yml`.
 
 ## 2. Reference repositories (read-only)
 
@@ -294,18 +314,20 @@ are stripped by the output guardrail.
   `rules/api.md`, `rules/pipeline.md`, `rules/data.md`, `rules/chunking.md`,
   `rules/retrieval.md`, `rules/security.md`, `rules/qa.md`, `rules/closeout.md`.
 - `specs/README.md`, `specs/TEMPLATE.md`, `specs/001-repo-skeleton.md` through
-  `specs/006-ui-evals.md` (all Implemented).
+  `specs/022-usage-ledger-and-metrics.md` (all Implemented).
 - Code: `pyproject.toml`, `uv.lock`, `.python-version`, `src/customs_rag/`
   (`shared`, `observability`, `api`, `corpus`, `retrieval`, `classification`),
-  `ui/index.html`, `ui/app.css`, `ui/app.js`, `ui/api.js`, `prompts/` (scope_gate,
-  query_reformulation, classification at v1), `evals/golden_set.json`,
-  `evals/run.py`, `evals/thresholds.json`, `alembic/versions/0001_baseline.py`,
+  `ui/index.html`, `ui/app.css`, `ui/app.js`, `ui/api.js`, `ui/answer-view.js`,
+  `ui/prefs.js`, `ui/paca-*.svg`, `prompts/` (scope_gate at v2, query_reformulation
+  and classification at v1), `evals/golden_set.json`, `evals/run.py`,
+  `evals/thresholds.json`, `evals/review_feedback.py`, `alembic/versions/0001_baseline.py`,
   `0002_corpus.py`, `0003_conversations_reviews_traces.py` (revision
-  `0003_conversations`), `scripts/ingest_snapshot.py`, `scripts/e2e_no_llm.py`,
-  `scripts/check_contract.py`, `tests/` (unit, integration, contract, security,
+  `0003_conversations`), `0004_request_log_context.py`, `scripts/ingest_snapshot.py`,
+  `scripts/e2e_no_llm.py`, `scripts/check_contract.py`,
+  `scripts/export_review_cases.py`, `tests/` (unit, integration, contract, security,
   maintainability, performance, bdd, ui, evals, `tests/integration/test_postgres_store.py`,
-  `tests/test_docs_links.py`).
-- Container/CI: `Dockerfile`, `docker-compose.yml`, `docker-entrypoint.sh`, `.dockerignore`, `.github/workflows/ci.yml`.
+  `tests/test_docs_links.py`, `tests/test_quality_workflow.py`).
+- Container/CI: `Dockerfile`, `docker-compose.yml`, `docker-entrypoint.sh`, `.dockerignore`, `.github/workflows/ci.yml`, `.github/workflows/quality.yml`.
 - Repo hygiene: `README.md`, `LICENSE` (Apache-2.0), `NOTICE`, `.env.example`.
 - `.codewhale/instructions.md` — project instructions (read `plan.md` first,
   reference repos read-only, no code before approval, spec-first).
@@ -444,11 +466,25 @@ enforces it. Rule of thumb: if it can bite twice, it becomes a gotcha.
     `Cache-Control: no-store` and drops conditional request headers. Tests:
     `tests/unit/test_ui_server.py` (header, full-body on `If-Modified-Since`,
     compose and CI serve commands). Spec 012.
+22. **A RediSearch TAG query with `-` or `:` in the value is a syntax error.** The
+    semantic cache first queried `@bucket:{classify-v1:none}=>[KNN …]`; `-` and
+    `:` are TAG operators, so live Redis Stack answered `Syntax error at offset
+    17 near classify` (`cache_unavailable` on every miss; only exact hits
+    worked). Rule: hash the bucket into a hex tag (`bucket_tag()` in
+    `src/customs_rag/classification/cache.py`) for both `HSET` and `FT.SEARCH`.
+    Test: `tests/unit/test_response_cache.py::test_bucket_tag_is_a_redisearch_safe_token_for_real_buckets`.
+    Spec 018.
+23. **redis-py 8 returns the RediSearch RESP3 dict reply, not the legacy list.**
+    `FT.SEARCH` returned `{total_results, results: [{extra_attributes: {…}}]}`;
+    the list-shaped parser (`[count, key, [field, value, …]]`) returned `None`
+    and semantic hits silently missed. Rule: `_parse_search_reply` handles both
+    shapes. Test: `tests/unit/test_response_cache.py::test_semantic_hit_parses_the_resp3_dict_reply_shape`.
+    Spec 018.
 
 ## 8. Open items
 
 No open design questions. Backend design is closed, the UI questions were
-settled 2026-12-24, and milestones M1–M11 are implemented (specs 001–015,
+settled 2026-12-24, and milestones M1–M11 are implemented (specs 001–022,
 branch `final-proj-v1` pushed, PR #1 open against `main`). The two UI choices
 from plan §8 are recorded here for reference:
 
@@ -458,10 +494,10 @@ from plan §8 are recorded here for reference:
    endpoints in `plan.md` §4.15. The mockup's `localStorage` is mockup-only.
 
 Next steps: the user runs the live chat-LLM tests via the UI; real
-`docker compose up` is verified (2026-12-25, four healthy services); Logfire export, the Redis cache
-exact + semantic,
-reranker default-on, review-decision feedback into the golden set, and the
-mutation/performance CI jobs are not implemented.
+`docker compose up` is verified (2026-12-25, four healthy services). All items
+previously listed as not implemented (Logfire export, Redis exact + semantic
+cache, reranker default-on, review feedback into the golden set, mutation and
+performance CI jobs, usage ledger and metrics) landed in specs 016–022.
 
 ## 9. Useful facts for verification
 

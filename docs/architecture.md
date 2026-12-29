@@ -43,11 +43,13 @@ Status legend used below: **implemented** (exists in the repo now) and
   `prompt_loader.py` (`render`, `prompt_version`, `PromptNotFoundError`).
 - `observability`: `logging.py` (`configure_logging`), `events.py` (`emit`),
   `trace_sink.py` (`NoopTraceSink`, `FakeTraceSink`, `PostgresTraceSink`),
-  `agent_trace.py` (`AgentTraceSink`, `render_trace`, `finish_call`, `level_for_outcome`).
+  `agent_trace.py` (`AgentTraceSink`, `render_trace`, `finish_call`, `level_for_outcome`),
+  `logfire.py` (`configure_logfire`, `LogfireTraceSink`, `redact_fields`, `wrap_with_logfire`),
+  `usage_ledger.py` (`UsageLedger`), `metrics.py` (`compute_metrics`, `collect_metrics`).
 - `api`: `main.py` (application factory, `CorrelationMiddleware`, CORS, lifespan
   auto-ingest), `deps.py`, `errors.py` (`register_error_handlers`), routers
   `health`, `classify`, `ingest`, `snapshot`, `chunks`, `trace`, `reviews`,
-  `conversations`.
+  `conversations`, `usage` (`GET /v1/usage`), `metrics` (`GET /v1/metrics`).
 - `corpus`: `schemas.py` (chunk contract, drafts, reports,
   `REQUIRED_CHUNK_METADATA_KEYS`), `ports.py` (`Embedder`, `ChunkStore`,
   `CorpusReader`), `service.py` (`IngestionService`), `chunking.py`,
@@ -64,8 +66,11 @@ Status legend used below: **implemented** (exists in the repo now) and
   `GateDecision`), `scope_gate.py`, `query_processing.py`, `confidence.py`,
   `guardrails.py`, `service.py` (`ClassificationService`),
   `llm_adapters.py` (`LiteLLMClient`), `repository.py`
-  (`PostgresClassificationRepository`), `models.py`, `fakes.py`.
-- `prompts`: `prompts/scope_gate/v1/system.j2`, `prompts/scope_gate/v1/user.j2`,
+  (`PostgresClassificationRepository`), `cache.py` (`CacheHit`, `NoopResponseCache`,
+  `FakeResponseCache`, `RedisResponseCache`, `build_response_cache`, `bucket_for`,
+  `bucket_tag`, `exact_key`; spec 018), `models.py`, `fakes.py`.
+- `prompts`: `prompts/scope_gate/v2/system.j2`, `prompts/scope_gate/v2/user.j2`
+  (the classifier renders `v2`; `prompts/scope_gate/v1/` stays as history),
   `prompts/query_reformulation/v1/system.j2`, `prompts/query_reformulation/v1/user.j2`,
   `prompts/classification/v1/system.j2`, `prompts/classification/v1/user.j2`.
 - `ui`: `ui/index.html`, `ui/app.css`, `ui/app.js`, `ui/api.js`,
@@ -77,9 +82,10 @@ Status legend used below: **implemented** (exists in the repo now) and
 - `ui_server.py` (repo-level `src/customs_rag/ui_server.py`): the `web` static
   server, `Cache-Control: no-store`, serves `ui/` for the `web` service and the
   CI `ui-smoke` job (spec 012).
-- `evals`: `evals/golden_set.json`, `evals/run.py`, `evals/thresholds.json`.
+- `evals`: `evals/golden_set.json`, `evals/run.py`, `evals/thresholds.json`,
+  `evals/review_feedback.py` (review decisions → golden-set cases, spec 020).
 - `scripts`: `scripts/ingest_snapshot.py`, `scripts/e2e_no_llm.py`,
-  `scripts/check_contract.py`.
+  `scripts/check_contract.py`, `scripts/export_review_cases.py` (spec 020).
 
 ## Dependency rules
 
@@ -116,7 +122,8 @@ Module-boundary tests for `corpus`/`retrieval`/`classification` live in
 | `ChunkSearcher` (`vector_search`, `lexical_search`, `rate_filter`) | `retrieval` | Postgres vector/lexical SQL | scripted `FakeSearcher` |
 | `Reranker` (`rerank`, `name`) | `retrieval` | cross-encoder `cross-encoder/mmarco-mMiniLMv2-L12-H384-v1` (lazy import) or no-op | `FakeReranker`, no-op |
 | `LLMClient` (`call_structured`) | `classification` | LiteLLM: `deepseek/deepseek-flash` primary, `gpt-6-luna` fallback, native `response_format: json_schema` | scriptable `FakeLLMClient` |
-| `TraceSink` (`record`) | `classification` | Postgres `trace_events` sink; no-op sink | list-backed sink |
+| `ResponseCache` (`lookup`, `store`) | `classification` | `RedisResponseCache` (exact SHA-256 key + RediSearch semantic, spec 018) | `NoopResponseCache`, `FakeResponseCache` |
+| `TraceSink` (`record`) | `classification` | Postgres `trace_events` sink; `AgentTraceSink` file; `LogfireTraceSink` (redacted export) | list-backed sink |
 | `PromptLoader` (`render`, `prompt_version`) | `shared` | `src/customs_rag/shared/prompt_loader.py` over `prompts/` | real loader with `prompts_dir` override |
 
 The port signatures that exist today are the pinned definitions in
@@ -139,9 +146,13 @@ tests replace collaborators through `app.dependency_overrides` or a factory's
 - `get_corpus_store()`, `get_corpus_reader()`, `get_embedder()`,
   `get_ingestion_service()` — corpus adapters and the ingestion service.
 - `get_llm_client()`, `get_reranker()`, `get_retrieval_service()`,
-  `get_lexicon_provider()`, `get_trace_sink()` — retrieval and LLM wiring.
+  `get_lexicon_provider()`, `get_trace_sink()` — retrieval and LLM wiring
+  (`get_trace_sink` also wraps with `LogfireTraceSink` when a Logfire token is set).
 - `get_classification_service()`, `get_classification_repository()` —
   classification pipeline and Postgres repository.
+- `get_response_cache()`, `get_usage_ledger()`, `get_metrics_provider()` —
+  response cache (spec 018), in-process usage ledger and metrics provider
+  (spec 022).
 
 Singletons matter: without them every request rebuilt `ClassificationService`
 and the idempotency and scope-classifier caches were useless (see `AGENTS.md`
@@ -170,7 +181,8 @@ Implemented routes: `GET /v1/health`, `GET /v1/health/ready`,
 `GET /v1/ingest`, `GET /v1/snapshot`, `GET /v1/chunks/{id}`,
 `GET /v1/trace/{trace_id}`, `POST /v1/reviews/{request_id}`,
 `POST /v1/conversations`, `GET /v1/conversations`, `GET /v1/conversations/{id}`,
-`POST /v1/conversations/{id}/messages`. See `rules/api.md` for the contract and
+`POST /v1/conversations/{id}/messages`, `GET /v1/usage`, `GET /v1/metrics`.
+See `rules/api.md` for the contract and
 `docs/contract/ui-consumed-routes.json` for the 11 routes the UI consumes.
 
 ## Classification request path
@@ -179,8 +191,8 @@ Implemented routes: `GET /v1/health`, `GET /v1/health/ready`,
 HTTP POST /v1/classify
   -> router (parse ClassificationRequest, request_id, trace_id)
   -> ClassificationService.classify
-       normalize -> visible-length >= 10 -> scope gate -> query reformulation
-       -> retrieval (embed, vector + lexical, RRF, optional rerank | rate filter)
+       normalize -> visible-length >= 10 -> scope gate -> response cache lookup
+       -> query reformulation -> retrieval (embed, vector + lexical, RRF, rerank | rate filter)
        -> grounded generation -> output guardrails -> confidence -> threshold
   -> ClassificationResponse (status answered | abstained | no_evidence)
 ```
@@ -240,17 +252,21 @@ loopback and the origin allow-list is explicit.
   tests stay compilable.
 - Revisions: `0002_corpus` (snapshots, documents, chunks, lexicon,
   ingest runs), `0003_conversations` (chat, reviews, trace, request log; file
-  `alembic/versions/0003_conversations_reviews_traces.py`). Both are plain
-  revisions chained after `0001_baseline`; the pgvector extension, the HNSW index
+  `alembic/versions/0003_conversations_reviews_traces.py`), `0004_request_log_context`
+  (file `alembic/versions/0004_request_log_context.py`: `request_log.query_text`,
+  `request_log.result_code`). They are plain revisions chained after
+  `0001_baseline`; the pgvector extension, the HNSW index
   and GIN indexes are created only on Postgres.
 
 ## What is not built yet
 
-PLANNED — not yet implemented: Logfire export, the Redis exact + semantic cache
-(the cache settings exist; caching is bypassed), reranking enabled by default
-(`RERANK_ENABLED=false`), review-decision feedback into the golden set, and the
-mutation/performance CI jobs. The Playwright `@ui` smoke runs in CI
-(`ui-smoke` job, headless Chromium; `tests/ui/steps/test_ui_smoke.py`).
-`docker compose up` was verified on 2026-12-25 (four healthy services,
-auto-ingest 30,235 chunks); `tests/test_docker_setup.py` pins the boundary as
-data.
+All items previously listed here are implemented (specs 016–022): prompt-injection
+refusal in the scope gate, Logfire export, the Redis exact + semantic response
+cache, the reranker enabled by default, review-decision feedback into the golden
+set, the scheduled performance/mutation workflows and the usage ledger/metrics.
+The Playwright `@ui` smoke runs in CI (`ui-smoke` job, headless Chromium;
+`tests/ui/steps/test_ui_smoke.py`). `docker compose up` was verified on
+2026-12-25 (four healthy services, auto-ingest 30,235 chunks);
+`tests/test_docker_setup.py` pins the boundary as data. Not run in this host's
+hermetic suite: a live Logfire export, a live Redis Stack round-trip, real
+cross-encoder inference, the `@postgres` tests and the golden threshold gate.

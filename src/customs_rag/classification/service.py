@@ -154,6 +154,11 @@ def _citations_by_chunk(citations: list[Citation]) -> dict[str, str]:
     return {citation.chunk_id: citation.citation_id for citation in citations}
 
 
+def review_for(request_id: str) -> ReviewInfo:
+    """Review info bound to the current request id (cache hits and misses alike)."""
+    return ReviewInfo(required=True, state="pending", endpoint=f"POST /v1/reviews/{request_id}")
+
+
 def _related(
     chunks: list[ScoredChunk], citation_ids: dict[str, str], result_code: str | None
 ) -> RelatedRequirements:
@@ -209,13 +214,17 @@ class ClassificationService:
         *,
         lexicon_provider: Callable[[], frozenset[str]],
         trace_sink: TraceSink | None = None,
+        cache: Any = None,
+        usage_ledger: Any = None,
     ) -> None:
         self.retrieval = retrieval
         self.llm = llm
         self.settings = settings
         self.lexicon_provider = lexicon_provider
         self.trace_sink = trace_sink
-        self.scope_gate = ScopeGate(llm, settings)
+        self.cache = cache
+        self.usage_ledger = usage_ledger
+        self.scope_gate = ScopeGate(llm, settings, usage_ledger=usage_ledger)
         self._idempotency: OrderedDict[str, ClassificationResponse] = OrderedDict()
 
     # --- helpers -----------------------------------------------------------
@@ -278,6 +287,33 @@ class ClassificationService:
         )
         if not gate.in_scope:
             raise OutOfScopeError(gate.reason_code)
+
+        cache_bucket: str | None = None
+        if self.cache is not None:
+            from customs_rag.classification.cache import bucket_for
+
+            cache_bucket = bucket_for(settings, req.rate_filter)
+            hit = self.cache.lookup(cache_bucket, normalized)
+            if hit is not None:
+                self._trace(
+                    trace_id,
+                    request_id,
+                    "cache",
+                    {"hit": True, "kind": hit.kind, "similarity": hit.similarity},
+                )
+                if self.usage_ledger is not None:
+                    self.usage_ledger.record("classification", cache_hit=True)
+                cached_response = hit.response.model_copy(deep=True)
+                cached_response.request_id = request_id
+                cached_response.trace_id = trace_id
+                cached_response.review = review_for(request_id)
+                cached_response.generation = cached_response.generation.model_copy(
+                    update={"cache_hit": "hit"}
+                )
+                if idem_key:
+                    self._remember(idem_key, cached_response)
+                return cached_response
+            self._trace(trace_id, request_id, "cache", {"hit": False})
 
         rate_question = has_rate_intent(normalized)
         hinted_codes = extract_hinted_codes(normalized)
@@ -343,9 +379,7 @@ class ClassificationService:
             )
             for index, chunk in enumerate(chunks)
         ]
-        review = ReviewInfo(
-            required=True, state="pending", endpoint=f"POST /v1/reviews/{request_id}"
-        )
+        review = review_for(request_id)
 
         if not chunks:
             confidence = compute_confidence(
@@ -398,6 +432,8 @@ class ClassificationService:
             )
             if idem_key:
                 self._remember(idem_key, response)
+            if self.usage_ledger is not None:
+                self.usage_ledger.record("classification", cache_hit=False)
             return response
 
         # --- grounded generation ------------------------------------------
@@ -545,4 +581,15 @@ class ClassificationService:
         )
         if idem_key:
             self._remember(idem_key, response)
+        if self.usage_ledger is not None:
+            self.usage_ledger.record(
+                "classification",
+                model=llm_result.model or "fake-llm",
+                tokens_in=llm_result.tokens_in,
+                tokens_out=llm_result.tokens_out,
+                cost_usd=llm_result.cost_usd,
+                cache_hit=False,
+            )
+        if self.cache is not None and cache_bucket is not None:
+            self.cache.store(cache_bucket, normalized, response)
         return response

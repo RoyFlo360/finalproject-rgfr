@@ -224,18 +224,55 @@ def get_lexicon_provider() -> Callable[[], frozenset[str]]:
 
 
 def get_trace_sink():
-    """Postgres trace sink (wrapped in the agent trace log when enabled), Noop under LLM_FAKE."""
+    """Postgres trace sink (agent trace log + Logfire when enabled), Noop under LLM_FAKE."""
     from customs_rag.classification.repository import build_trace_sink
+    from customs_rag.observability.logfire import wrap_with_logfire
+
+    settings = get_settings()
+
+    def _build():
+        sink = build_trace_sink(get_engine(), fake=settings.LLM_FAKE, settings=settings)
+        return wrap_with_logfire(sink, settings)
+
+    return _cached(f"trace:{id(settings)}", _build)
+
+
+def get_usage_ledger():
+    """The in-process usage ledger singleton (spec 022)."""
+    from customs_rag.observability.usage_ledger import UsageLedger
+
+    return _cached(f"usage_ledger:{id(get_settings())}", UsageLedger)
+
+
+def get_metrics_provider():
+    """Zero-filled metrics in hermetic mode; SQL aggregation over the shared engine otherwise."""
+    from customs_rag.observability.metrics import collect_metrics
+
+    settings = get_settings()
+
+    def _provider():
+        if settings.LLM_FAKE:
+            from customs_rag.observability.metrics import _zero_metrics
+
+            return _zero_metrics(get_usage_ledger().totals())
+        return collect_metrics(get_engine(), get_usage_ledger().totals())
+
+    return _cached(f"metrics_provider:{id(settings)}", lambda: _provider)
+
+
+def get_response_cache():
+    """Classification response cache: Noop under LLM_FAKE or CACHE_ENABLED=false (spec 018)."""
+    from customs_rag.classification.cache import build_response_cache
 
     settings = get_settings()
     return _cached(
-        f"trace:{id(settings)}",
-        lambda: build_trace_sink(get_engine(), fake=settings.LLM_FAKE, settings=settings),
+        f"response_cache:{id(settings)}",
+        lambda: build_response_cache(settings, get_embedder()),
     )
 
 
 def get_classification_service():
-    """ClassificationService wired with retrieval, LLM, lexicon and trace sink (singleton)."""
+    """ClassificationService wired with retrieval, LLM, lexicon, trace, cache and ledger (singleton)."""
     from customs_rag.classification.service import ClassificationService
 
     settings = get_settings()
@@ -247,6 +284,8 @@ def get_classification_service():
             settings,
             lexicon_provider=get_lexicon_provider(),
             trace_sink=get_trace_sink(),
+            cache=get_response_cache(),
+            usage_ledger=get_usage_ledger(),
         )
 
     return _cached(f"classification_service:{id(settings)}", _build)
@@ -275,11 +314,14 @@ __all__ = [
     "get_ingestion_service",
     "get_lexicon_provider",
     "get_llm_client",
+    "get_metrics_provider",
     "get_redis_probe",
     "get_reranker",
+    "get_response_cache",
     "get_retrieval_service",
     "get_session_factory",
     "get_settings",
     "get_trace_sink",
+    "get_usage_ledger",
     "reset_engines",
 ]

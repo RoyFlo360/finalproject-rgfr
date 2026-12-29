@@ -55,6 +55,11 @@ text does not appear in emitted log records or trace rows.
 replay; it is still redacted before Logfire export. The never-logged list
 governs logs and export, not the database record.
 
+The response cache never stores the query text in a key: the exact key is a
+SHA-256 hex digest (`exact_key`) and the semantic hash carries a hex
+`bucket_tag` plus the embedding; a hit returns a response body (the answer
+payload) but the cache key, the trace rows and the logs carry no query text.
+
 ## 3. Uploads
 
 - Extension allow-list from `INGEST_ALLOWED_EXTENSIONS`, lower-cased, compared
@@ -80,6 +85,13 @@ governs logs and export, not the database record.
 - The row `customs_signal=no, product_grounding=no, off_topic_intent=yes`
   refuses with HTTP 422 `out_of_scope` and **zero** provider calls (tests
   assert `llm_calls == 0` and `embed_calls == 0`).
+- Prompt-injection and meta-instruction requests (role-play, instruction
+  override, system-prompt extraction, jailbreak, framework questions) with no
+  customs signal are refused deterministically as `out_of_scope` with
+  `reason_code=prompt_injection` and **zero** provider calls, even when
+  incidental corpus tokens would otherwise ground them (spec 016). The
+  `PROMPT_INJECTION_PATTERNS` list is versioned and covered by a security
+  corpus; `customs_signal` still wins for a real product query.
 - No retrieval, embedding or generation call may run before the gate returns a
   verdict on an ambiguous row.
 - The scope classifier is bounded: ≤ `SCOPE_GATE_MAX_TOKENS` output tokens

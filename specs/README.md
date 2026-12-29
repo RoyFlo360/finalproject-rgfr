@@ -43,3 +43,10 @@ a changed contract is a new spec that supersedes the old one.
 | [013](013-product-name-paca.md) | Product name: PACA — Product Analysis & Classification Agent | Implemented |
 | [014](014-paca-logo-svg.md) | Final PACA logo converted to SVG and wired into the UI (header emblem, home screen, favicon) | Implemented |
 | [015](015-agent-trace-log-files.md) | Agent trace log files: one `<level>-<timestamp>.txt` per classification call | Implemented |
+| [016](016-prompt-injection-scope-gate.md) | Prompt-injection and meta-instruction refusal in the scope gate | Implemented |
+| [017](017-logfire-export.md) | Pydantic Logfire export (redacted) with trace events and FastAPI spans | Implemented |
+| [018](018-classification-response-cache.md) | Redis exact + semantic classification response cache | Implemented |
+| [019](019-reranker-default-on.md) | Reranker enabled by default (lazy cross-encoder, graceful no-op) | Implemented |
+| [020](020-review-feedback-golden-set.md) | Review decisions feed the golden set (request context + exporter) | Implemented |
+| [021](021-quality-ci-workflows.md) | Scheduled quality workflows: performance and mutation jobs | Implemented |
+| [022](022-usage-ledger-and-metrics.md) | Usage ledger and metrics endpoint | Implemented |

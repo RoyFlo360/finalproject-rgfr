@@ -5,6 +5,8 @@ from __future__ import annotations
 from dataclasses import replace
 from typing import Any
 
+import structlog
+
 from customs_rag.retrieval.ports import Reranker, ScoredChunk
 from customs_rag.shared.config import Settings
 
@@ -73,5 +75,10 @@ def build_reranker(settings: Settings) -> Reranker:
         return NoopReranker()
     try:
         return CrossEncoderReranker(settings.RERANK_MODEL)
-    except Exception:  # noqa: BLE001 - any model/import failure degrades to noop
+    except Exception as exc:  # noqa: BLE001 - any model/import failure degrades to noop
+        structlog.get_logger().warning(
+            "reranker_unavailable",
+            model=settings.RERANK_MODEL,
+            error_type=type(exc).__name__,
+        )
         return NoopReranker()

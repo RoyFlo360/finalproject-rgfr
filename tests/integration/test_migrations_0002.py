@@ -17,7 +17,6 @@ from alembic import command
 from tests.conftest import test_database_url
 
 ROOT = Path(__file__).resolve().parents[2]
-LATEST_REVISION = "0003_conversations"
 CORPUS_TABLES = (
     "dataset_snapshots",
     "documents",
@@ -39,6 +38,13 @@ def _sqlite_url(db_path: Path) -> str:
     return f"sqlite:///{db_path.as_posix()}"
 
 
+def _head_revision(config: Config) -> str:
+    """The current head revision, resolved from the migration script directory."""
+    from alembic.script import ScriptDirectory
+
+    return ScriptDirectory.from_config(config).get_current_head() or ""
+
+
 # --- SQLite (hermetic) ------------------------------------------------------
 
 
@@ -53,7 +59,7 @@ def test_upgrade_head_on_sqlite_lands_on_0002_corpus(tmp_path: Path) -> None:
         assert "alembic_version" in inspect(engine).get_table_names()
         with engine.connect() as conn:
             rows = conn.execute(text("SELECT version_num FROM alembic_version")).fetchall()
-        assert [row[0] for row in rows] == [LATEST_REVISION]
+        assert [row[0] for row in rows] == [_head_revision(config)]
     finally:
         engine.dispose()
 
@@ -108,7 +114,7 @@ def test_upgrade_head_on_postgres_creates_the_corpus_tables() -> None:
         assert set(CORPUS_TABLES) <= tables
         with engine.connect() as conn:
             version_rows = conn.execute(text("SELECT version_num FROM alembic_version")).fetchall()
-        assert [row[0] for row in version_rows] == [LATEST_REVISION]
+        assert [row[0] for row in version_rows] == [_head_revision(config)]
     finally:
         engine.dispose()
 

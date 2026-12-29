@@ -2,7 +2,8 @@
 
 Local development, container stack, migrations, ingestion and configuration.
 M1–M11 are implemented: the app factory, health probes, compose stack, Alembic
-migrations `0001_baseline` → `0002_corpus` → `0003_conversations`, the API
+migrations `0001_baseline` → `0002_corpus` → `0003_conversations` →
+`0004_request_log_context`, the API
 routers, the JS UI and the evals. `docker compose up --build` was verified on
 this host on 2026-12-25: four services healthy, migrations applied, the mounted
 snapshot auto-ingested on first start (30,235 chunks), `/v1/snapshot` 200. The
@@ -45,11 +46,13 @@ markers are skipped unless their prerequisite is set:
 | `real_data` | the arancel-mx snapshot on disk (`SNAPSHOT_PATH` or default) |
 | `live_llm` | `RAG_LIVE_LLM=1` and a real provider key |
 | `ui` | `PLAYWRIGHT_UI=1` and a running server |
+| `performance` | none (hermetic; the scheduled `quality.yml` job runs `-m performance`) |
 
-The current hermetic suite count is 573 tests (`uv run pytest -q` → 573 passed,
-8 skipped; the skips are opt-in: 4 `@postgres` in
+The current hermetic suite count is 765 tests (`uv run pytest -q` → 765 passed,
+9 skipped; the skips are opt-in: 5 `@postgres` in
 `tests/integration/test_migrations_0002.py`, 2 `@postgres` in
-`tests/integration/test_postgres_store.py`, 2 `@ui` in
+`tests/integration/test_postgres_store.py`, 1 `@postgres`/`@real_data` in
+`tests/evals/test_golden_thresholds.py`, 2 `@ui` in
 `tests/ui/steps/test_ui_smoke.py`). See `rules/qa.md`.
 
 ## CI job graph
@@ -78,7 +81,9 @@ image + regression + smoke + ui-smoke ── image-verified (:verified, :latest 
 - `tests/test_ci_workflow.py` pins this graph as data.
 
 Heavy or paid jobs (mutation, performance, live LLM, evals) are manual or
-scheduled, never on every push.
+scheduled, never on every push. `.github/workflows/quality.yml` (spec 021) runs
+the `performance` marker and the mutmut decision-logic scope on dispatch and a
+weekly schedule.
 
 ## Local Postgres + pgvector
 
@@ -155,6 +160,8 @@ stack; add `-v` to remove the Postgres volume.
   `trace_events`, `request_log`. The revision id is `0003_conversations`
   (shortened: the 33-character file-derived id exceeded Alembic's
   `varchar(32)` `version_num` on Postgres).
+- `0004_request_log_context` (file `alembic/versions/0004_request_log_context.py`)
+  adds nullable `query_text` and `result_code` to `request_log` (spec 020).
 - All revisions upgrade and downgrade cleanly; migration tests run on a
   temporary SQLite database, with Postgres-only DDL guarded so SQLite stays
   green. On local Postgres `alembic upgrade head` yields 11 tables.
@@ -201,11 +208,23 @@ uv run python scripts/e2e_no_llm.py
 The reference run reported 22 checks passed, 0 failed. `scripts/check_contract.py`
 checks the 11 UI-consumed routes against the OpenAPI schema.
 
+Review feedback export (spec 020):
+
+```bash
+uv run python scripts/export_review_cases.py --output evals/review_candidates.json
+uv run python scripts/export_review_cases.py --merge   # appends new ids to evals/golden_set.json
+```
+
+Heavy/paid jobs live in `.github/workflows/quality.yml` (spec 021, dispatch or
+weekly schedule): `pytest -q -m performance` and `mutmut run` over the
+`[tool.mutmut]` decision-logic scope. Live LLM tests stay manual
+(`RAG_LIVE_LLM=1`).
+
 ## Settings
 
 Loaded by `Settings` (`src/customs_rag/shared/config.py`) from the environment
 and the repo-root `.env`. The full reference follows; `.env.example` carries
-the M1 subset plus the compose keys `WEB_PORT` and `RUN_MIGRATIONS`.
+the common keys plus the compose keys `WEB_PORT` and `RUN_MIGRATIONS`.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
@@ -227,7 +246,7 @@ the M1 subset plus the compose keys `WEB_PORT` and `RUN_MIGRATIONS`.
 | `AUTO_INGEST_ON_START` | `false` | run snapshot ingestion on startup when no active snapshot |
 | `RETRIEVAL_TOP_K` | `8` | final candidates |
 | `RRF_K` | `60` | RRF constant |
-| `RERANK_ENABLED` | `false` | enable cross-encoder rerank |
+| `RERANK_ENABLED` | `true` | enable cross-encoder rerank (spec 019; optional `sentence_transformers`, no-op when absent) |
 | `RERANK_MODEL` | `cross-encoder/mmarco-mMiniLMv2-L12-H384-v1` | reranker model |
 | `HNSW_EF_SEARCH` | `40` | per-query HNSW effort |
 | `LLM_FAKE` | `false` | select the deterministic fake LLM (and fake embedder) for e2e without provider calls |
@@ -246,9 +265,13 @@ the M1 subset plus the compose keys `WEB_PORT` and `RUN_MIGRATIONS`.
 | `PROMPT_VERSION` | `classify-v1` | prompt version echoed on responses |
 | `AGENT_TRACE_LOG_ENABLED` | `true` | write one agent trace log file per classification call |
 | `AGENT_TRACE_LOG_DIR` | `evals/logs_agent_trace` | agent trace log directory (relative to the repo root; compose sets `/srv/agent-traces`) |
-| `CACHE_ENABLED` | `true` | enable Redis cache |
+| `CACHE_ENABLED` | `true` | enable the Redis exact + semantic response cache (spec 018) |
+| `CACHE_LOG_ONLY` | `false` | log semantic cache hits without returning them (calibration) |
 | `SEMANTIC_CACHE_THRESHOLD` | `0.92` | semantic cache cosine threshold |
 | `CACHE_TTL_SECONDS` | `86400` | cache entry TTL |
+| `LOGFIRE_ENABLED` | `true` | enable guarded Logfire export (spec 017); off without a token |
+| `LOGFIRE_TOKEN` | empty | Logfire token; empty disables export (no import, no export) |
+| `LOGFIRE_SERVICE_NAME` | `paca` | Logfire service name |
 | `PRICE_DEEPSEEK_FLASH_IN` | `0.15` | USD per 1M input tokens |
 | `PRICE_DEEPSEEK_FLASH_OUT` | `0.60` | USD per 1M output tokens |
 | `PRICE_GPT_6_LUNA_IN` | `0.10` | USD per 1M input tokens |
@@ -283,7 +306,8 @@ Implemented: `GET /v1/health`, `GET /v1/health/ready`, `POST /v1/classify`,
 `GET /v1/chunks/{id}`, `GET /v1/trace/{trace_id}`,
 `POST /v1/reviews/{request_id}`, `POST /v1/conversations`,
 `GET /v1/conversations`, `GET /v1/conversations/{id}`,
-`POST /v1/conversations/{id}/messages`. Contract detail is in `rules/api.md`.
+`POST /v1/conversations/{id}/messages`, `GET /v1/usage`, `GET /v1/metrics`.
+Contract detail is in `rules/api.md`.
 
 ## Web UI
 

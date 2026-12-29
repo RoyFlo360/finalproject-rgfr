@@ -58,7 +58,9 @@ reference: `docs/retrieval.md`, `docs/classification.md`.
 
 ## 5. Reranking is optional
 
-- `RERANK_ENABLED` defaults to `false`; a no-op reranker keeps the fused order.
+- `RERANK_ENABLED` defaults to `true` (spec 019); a no-op reranker keeps the fused
+  order when the flag is off or the optional `sentence_transformers` import fails
+  (`reranker_unavailable` warning).
 - The cross-encoder (`RERANK_MODEL`, default
   `cross-encoder/mmarco-mMiniLMv2-L12-H384-v1`) is lazy-imported inside the
   adapter. An import failure yields the no-op reranker, never an import-time
@@ -88,7 +90,7 @@ reference: `docs/retrieval.md`, `docs/classification.md`.
 
 ## 8. Settings
 
-`RETRIEVAL_TOP_K` 8, `RRF_K` 60, `RERANK_ENABLED` false, `RERANK_MODEL`
+`RETRIEVAL_TOP_K` 8, `RRF_K` 60, `RERANK_ENABLED` true, `RERANK_MODEL`
 `cross-encoder/mmarco-mMiniLMv2-L12-H384-v1`, `HNSW_EF_SEARCH` 40,
 `EMBEDDING_DIMENSIONS` 1536. A change to a default is a spec change and
 updates `docs/operations.md`, `.env.example` and `README.md`.

@@ -73,6 +73,24 @@ def test_scope_gate_classifier_budget_must_be_positive() -> None:
         Settings(_env_file=None, SCOPE_GATE_TIMEOUT_SECONDS=0)
 
 
+def test_rerank_is_enabled_by_default() -> None:
+    assert Settings(_env_file=None).RERANK_ENABLED is True
+
+
+def test_logfire_export_defaults_are_off_without_a_token() -> None:
+    settings = Settings(_env_file=None)
+    assert settings.LOGFIRE_ENABLED is True
+    assert settings.LOGFIRE_TOKEN is None
+    assert settings.LOGFIRE_SERVICE_NAME == "paca"
+
+
+def test_cache_defaults_include_log_only_false() -> None:
+    settings = Settings(_env_file=None)
+    assert settings.CACHE_ENABLED is True
+    assert settings.CACHE_LOG_ONLY is False
+    assert settings.SEMANTIC_CACHE_THRESHOLD == 0.92
+
+
 def test_env_var_overrides_default(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("APP_ENV", "production")
     settings = Settings(_env_file=None)

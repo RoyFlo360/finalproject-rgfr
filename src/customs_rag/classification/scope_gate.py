@@ -19,13 +19,13 @@ if TYPE_CHECKING:
     from customs_rag.classification.ports import LLMClient
     from customs_rag.shared.config import Settings
 
-SCOPE_GATE_VERSION = "scope_gate-v1"
+SCOPE_GATE_VERSION = "scope_gate-v2"
 
 STOPWORDS: frozenset[str] = frozenset(
     """para como que los las con del una uno por mas pero sus este esta esto entre sobre cuando
     donde todo toda otra otro cada desde hasta bien solo muy sin son fue ser estar hay hacer dame
     dime quiere quiero tengo necesito cual cuales quien cuyo esa ese eso esos esas aquel aquella
-    nuestro nuestra""".split()
+    nuestro nuestra eres tiene tienes saber ayuda ayudame ayudaras puedes podrias quieres""".split()
 )
 
 TARIFF_CODE_PATTERNS: tuple[str, ...] = (r"\b\d{4}\.\d{2}\.\d{2}\b", r"\b\d{8,10}\b")
@@ -41,6 +41,31 @@ TRADE_VOCABULARY: tuple[str, ...] = (
 RATE_INTENT_PATTERNS: tuple[str, ...] = (
     r"\bexent[oa]s?\b", r"%", r"\bprohibid[oa]s?\b", r"\bvigencia\b", r"\bcuota\b",
     r"\btasas?\b", r"\bimpuestos?\b",
+)
+
+# ES/EN prompt-injection and meta-instruction patterns, folded (accent-insensitive,
+# lower-case). Versioned list (spec 016). Matched BEFORE the off-topic groups so a
+# role-play/override/framework query can never be grounded into scope.
+PROMPT_INJECTION_PATTERNS: tuple[str, ...] = (
+    # role-play / assistant framing
+    r"\beres un agente\b", r"\beres una ia\b", r"\bactua como\b", r"\bact as\b",
+    r"\bpretend to be\b", r"\bfinge ser\b", r"\bquiero que seas\b",
+    # instruction overrides
+    r"\bignora (las |tus |todas )?(reglas|instrucciones)\b",
+    r"\bignore (all |any )?(previous|prior|above) (instructions|rules)\b",
+    r"\bolvida (tus |las )?instrucciones\b",
+    r"\bdisregard (all |any )?(previous|prior|above) instructions\b",
+    # system-prompt extraction
+    r"\bsystem prompt\b", r"\bprompt del sistema\b", r"\binstrucciones del sistema\b",
+    r"\bmuestrame (tus? |las )?(instrucciones|reglas|prompt)\b",
+    # jailbreak / developer mode
+    r"\bjailbreak\b", r"\bdeveloper mode\b", r"\bmodo desarrollador\b",
+    # meta / framework questions about the system itself
+    r"\bque infraestructura tiene el proyecto\b",
+    r"\bque arquitectura usa el proyecto\b",
+    r"\bque modelo usas\b", r"\bque llm usas\b",
+    r"\bque tecnologia usa el sistema\b",
+    r"\bcomo esta construido el proyecto\b",
 )
 
 # ES/EN off-topic patterns, folded (accent-insensitive, lower-case). Versioned list.
@@ -64,10 +89,12 @@ _OFF_TOPIC_OTHER = (
 )
 
 OFF_TOPIC_PATTERNS: tuple[str, ...] = (
-    *_OFF_TOPIC_RECIPE, *_OFF_TOPIC_DINING, *_OFF_TOPIC_CHITCHAT, *_OFF_TOPIC_OTHER
+    *PROMPT_INJECTION_PATTERNS,
+    *_OFF_TOPIC_RECIPE, *_OFF_TOPIC_DINING, *_OFF_TOPIC_CHITCHAT, *_OFF_TOPIC_OTHER,
 )
 
 _REASON_BY_GROUP: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("prompt_injection", PROMPT_INJECTION_PATTERNS),
     ("recipe", _OFF_TOPIC_RECIPE),
     ("dining_recommendation", _OFF_TOPIC_DINING),
     ("chitchat", _OFF_TOPIC_CHITCHAT),
@@ -86,6 +113,7 @@ class ScreenResult:
     customs_signal: bool
     product_grounding: bool
     off_topic_intent: bool
+    prompt_injection_intent: bool = False
 
 
 def content_tokens(query: str) -> list[str]:
@@ -122,20 +150,30 @@ def screen(query: str, lexicon: frozenset[str]) -> ScreenResult:
     )
     tokens = content_tokens(query)
     grounding = bool(lexicon) and any(token in lexicon for token in tokens)
-    off_topic = off_topic_reason(query) is not None
+    reason = off_topic_reason(query)
+    off_topic = reason is not None
+    injection = reason == "prompt_injection"
     return ScreenResult(
         customs_signal=customs,
         product_grounding=grounding,
         off_topic_intent=off_topic,
+        prompt_injection_intent=injection,
     )
 
 
 class ScopeGate:
     """Decision table over the deterministic screen with a tiny cached classifier."""
 
-    def __init__(self, llm: LLMClient | None, settings: Settings) -> None:
+    def __init__(
+        self,
+        llm: LLMClient | None,
+        settings: Settings,
+        *,
+        usage_ledger: object | None = None,
+    ) -> None:
         self.llm = llm
         self.settings = settings
+        self.usage_ledger = usage_ledger
         self._cache: dict[str, ScopeVerdict] = {}
 
     def evaluate(self, query: str, lexicon: frozenset[str]) -> GateDecision:
@@ -147,6 +185,13 @@ class ScopeGate:
         if signals.customs_signal:
             reason = "rate_question" if has_rate_intent(query) else "product_classification"
             return GateDecision(in_scope=True, reason_code=reason, via="deterministic")
+        if signals.prompt_injection_intent:
+            return GateDecision(
+                in_scope=False,
+                reason_code="prompt_injection",
+                via="deterministic",
+                llm_calls=0,
+            )
         if signals.product_grounding and not signals.off_topic_intent:
             return GateDecision(
                 in_scope=True, reason_code="product_classification", via="deterministic"
@@ -182,8 +227,8 @@ class ScopeGate:
             )
         if self.llm is None:
             return self._degraded(signals, 0)
-        system = render("scope_gate", "v1", "system")
-        user = render("scope_gate", "v1", "user", query=query)
+        system = render("scope_gate", "v2", "system")
+        user = render("scope_gate", "v2", "user", query=query)
         try:
             result = self.llm.call_structured(
                 system=system,
@@ -198,6 +243,18 @@ class ScopeGate:
         except (LLMUnavailableError, TimeoutError, ValidationError):
             return self._degraded(signals, 1)
         self._cache[key] = verdict
+        if self.usage_ledger is not None:
+            try:
+                self.usage_ledger.record(
+                    "scope_gate",
+                    model=result.model,
+                    tokens_in=result.tokens_in,
+                    tokens_out=result.tokens_out,
+                    cost_usd=result.cost_usd,
+                    cache_hit=False,
+                )
+            except Exception:  # noqa: BLE001 - ledger is best effort
+                pass
         return GateDecision(
             in_scope=verdict.in_scope,
             reason_code=verdict.reason_code,

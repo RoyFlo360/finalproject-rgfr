@@ -19,6 +19,8 @@ The following routes are implemented and consume `response_model`s:
 | GET | `/v1/snapshot` | 200 `SnapshotSummary` | 404 `not_found` when no active snapshot |
 | GET | `/v1/chunks/{chunk_id}` | 200 `ChunkResponse` | 404 `not_found` |
 | GET | `/v1/trace/{trace_id}` | 200 `TraceResponse` | 404 `not_found` |
+| GET | `/v1/usage` | 200 `UsageTotalsResponse` (in-process ledger totals + `by_event`) | — |
+| GET | `/v1/metrics` | 200 `MetricsResponse` (aggregate metrics from `trace_events`/`request_log` + usage) | — |
 | POST | `/v1/reviews/{request_id}` | 200 `ReviewRecord` | 404 `not_found`, 422 `validation_error` |
 | POST | `/v1/conversations` | 201 `ConversationCreated` | 422 `validation_error` |
 | GET | `/v1/conversations?days=7` | 200 `ConversationList` | 422 `validation_error` |

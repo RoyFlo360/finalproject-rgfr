@@ -35,6 +35,7 @@ from `pyproject.toml`.
 | `openai` | `>=1.0` | 3.76.1 | embeddings adapter |
 | `litellm` | `>=1.83,<2` | 1.115.0 | LLM routing and fallback |
 | `tiktoken` | `>=0.7` | 0.14.0 | token counts (`cl100k_base`) |
+| `logfire[fastapi,httpx]` | `>=6.0.1` | 6.3.0 | Pydantic Logfire export (spec 017; guarded no-op without `LOGFIRE_TOKEN`) |
 
 Development group (`[dependency-groups] dev`):
 
@@ -66,7 +67,7 @@ Pydantic itself (2.14.4 locally) arrives with FastAPI and pydantic-settings.
 | Embeddings | OpenAI `text-embedding-3-small` | 1536 dimensions; batches of 100 (`EMBEDDING_BATCH_SIZE`); SQL column `vector(1536)` |
 | LLM primary | `deepseek/deepseek-flash` (`LLM_PRIMARY_MODEL`) | via LiteLLM, native structured output `response_format: json_schema` with `strict: true`, `temperature: 0.0` |
 | LLM fallback | `gpt-6-luna` (`LLM_FALLBACK_MODEL`) | tried once when the primary fails; `strict: false` (Pydantic schemas omit `additionalProperties: false`) and `reasoning_effort: "none"` (rejects `temperature=0` while reasoning is active); `generation.fallback_used=true` |
-| Reranker | `cross-encoder/mmarco-mMiniLMv2-L12-H384-v1` (`RERANK_MODEL`) | disabled by default (`RERANK_ENABLED=false`), lazy-loaded |
+| Reranker | `cross-encoder/mmarco-mMiniLMv2-L12-H384-v1` (`RERANK_MODEL`) | enabled by default (`RERANK_ENABLED=true`, spec 019); lazy optional import (`sentence_transformers` absent → no-op with `reranker_unavailable` warning) |
 
 The `LLMClient` port has two adapters: `LiteLLMClient` (real) and
 `FakeLLMClient` (deterministic, selected by `LLM_FAKE=true`). `instructor` is
@@ -109,6 +110,10 @@ decimal places.
 | `IDEMPOTENCY_CACHE_SIZE` | 256 | in-process idempotency entries |
 | `CACHE_TTL_SECONDS` | 86400 | cache entry TTL |
 | `SEMANTIC_CACHE_THRESHOLD` | 0.92 | semantic cache cosine threshold |
+| `CACHE_ENABLED` | true | Redis exact + semantic response cache |
+| `CACHE_LOG_ONLY` | false | log semantic cache hits without returning them |
+| `RERANK_ENABLED` | true | cross-encoder rerank (no-op when the optional package is absent) |
+| `LOGFIRE_ENABLED` / `LOGFIRE_TOKEN` | true / empty | Logfire export; empty token disables it (no import, no export) |
 | `PROBE_TIMEOUT_SECONDS` | 2.0 | readiness probe timeout (0 < t ≤ 30) |
 
 ## Local environment

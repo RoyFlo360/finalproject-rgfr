@@ -292,8 +292,21 @@ class PostgresClassificationRepository:
 
     # --- request log, reviews, traces ---------------------------------------
 
-    def record_request(self, request_id: str, trace_id: str, status: str) -> None:
-        """Record ``(request_id, trace_id, status)`` so reviews can resolve it."""
+    def record_request(
+        self,
+        request_id: str,
+        trace_id: str,
+        status: str,
+        *,
+        query_text: str | None = None,
+        result_code: str | None = None,
+    ) -> None:
+        """Record ``(request_id, trace_id, status, query_text, result_code)``.
+
+        The insert writes both context columns. The update branch sets each one
+        only when provided, so a replay without context never clears a value
+        already recorded (spec 020).
+        """
         now = datetime.now(UTC)
         with self.engine.begin() as conn:
             existing = conn.execute(
@@ -303,23 +316,35 @@ class PostgresClassificationRepository:
             if existing is None:
                 conn.execute(
                     text(
-                        "INSERT INTO request_log (request_id, trace_id, status, created_at) "
-                        "VALUES (:request_id, :trace_id, :status, :created_at)"
+                        "INSERT INTO request_log "
+                        "(request_id, trace_id, status, created_at, query_text, result_code) "
+                        "VALUES (:request_id, :trace_id, :status, :created_at, "
+                        ":query_text, :result_code)"
                     ),
                     {
                         "request_id": request_id,
                         "trace_id": trace_id,
                         "status": status,
                         "created_at": now,
+                        "query_text": query_text,
+                        "result_code": result_code,
                     },
                 )
             else:
                 conn.execute(
                     text(
-                        "UPDATE request_log SET trace_id = :trace_id, status = :status "
+                        "UPDATE request_log SET trace_id = :trace_id, status = :status, "
+                        "query_text = COALESCE(:query_text, query_text), "
+                        "result_code = COALESCE(:result_code, result_code) "
                         "WHERE request_id = :request_id"
                     ),
-                    {"request_id": request_id, "trace_id": trace_id, "status": status},
+                    {
+                        "request_id": request_id,
+                        "trace_id": trace_id,
+                        "status": status,
+                        "query_text": query_text,
+                        "result_code": result_code,
+                    },
                 )
 
     def add_review(self, request_id: str, request: ReviewRequest) -> ReviewRecord:

@@ -229,11 +229,26 @@ class FakeClassificationRepository:
         item["messages"].extend([user_message, assistant_message])
         return user_message, assistant_message
 
-    def record_request(self, request_id: str, trace_id: str, status: str) -> None:
+    def record_request(
+        self,
+        request_id: str,
+        trace_id: str,
+        status: str,
+        *,
+        query_text: str | None = None,
+        result_code: str | None = None,
+    ) -> None:
+        entry = self._requests.get(request_id) or {}
+        if query_text is None:
+            query_text = entry.get("query_text")
+        if result_code is None:
+            result_code = entry.get("result_code")
         self._requests[request_id] = {
             "request_id": request_id,
             "trace_id": trace_id,
             "status": status,
+            "query_text": query_text,
+            "result_code": result_code,
         }
         self._trace_ids.add(trace_id)
 

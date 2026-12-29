@@ -20,6 +20,24 @@ def test_scope_gate_user_renders_the_query() -> None:
     assert "leche en polvo descremada" in text
 
 
+def test_scope_gate_v2_system_lists_prompt_injection_reason() -> None:
+    text = render("scope_gate", "v2", "system")
+    assert "in_scope" in text
+    assert "reason_code" in text
+    assert "prompt_injection" in text
+
+
+def test_scope_gate_v2_user_renders_the_query() -> None:
+    text = render("scope_gate", "v2", "user", query="leche en polvo descremada")
+    assert "leche en polvo descremada" in text
+
+
+def test_scope_gate_v1_stays_unchanged_without_prompt_injection() -> None:
+    text = render("scope_gate", "v1", "system")
+    assert "product_classification" in text
+    assert "prompt_injection" not in text
+
+
 def test_query_reformulation_system_renders() -> None:
     text = render("query_reformulation", "v1", "system")
     assert "search_query" in text

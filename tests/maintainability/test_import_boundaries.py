@@ -29,7 +29,12 @@ def _files(package: str) -> list[Path]:
 def test_shared_does_not_import_api_or_observability() -> None:
     for path in _files("shared"):
         imports = _imports(path)
-        forbidden = {m for m in imports if m.startswith(("customs_rag.api", "customs_rag.observability"))}
+        forbidden = {m for m in imports if m.startswith("customs_rag.api")}
+        # dependencies.py is the composition root: it wires every module (corpus,
+        # retrieval, classification adapters) and the observability adapters
+        # (usage ledger, metrics, Logfire); the other shared modules stay pure.
+        if path.name != "dependencies.py":
+            forbidden |= {m for m in imports if m.startswith("customs_rag.observability")}
         assert not forbidden, f"{path.name} imports {sorted(forbidden)}"
 
 

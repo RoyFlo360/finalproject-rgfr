@@ -63,6 +63,7 @@ The marker set registered in `pyproject.toml`:
 | `real_data` | reads the arancel-mx snapshot on disk | the snapshot under `SNAPSHOT_PATH` or the default path |
 | `live_llm` | calls a real provider | `RAG_LIVE_LLM=1` and a provider key |
 | `ui` | drives the JS UI with Playwright against a running server | `PLAYWRIGHT_UI=1` and a running server |
+| `performance` | bounded performance tests (deterministic fakes; scheduled job) | none (runs in the default suite; the `quality.yml` job selects `-m performance`) |
 
 - The default suite is hermetic: no marker prerequisite means the test must
   pass with no network, no database and fake keys.
@@ -74,15 +75,18 @@ The marker set registered in `pyproject.toml`:
 
 ## 4. Baseline count
 
-- The baseline hermetic suite count after spec 015 is **573 tests**
-  (`uv run pytest -q` → 573 passed, 8 skipped on 2026-12-29). The 8 skipped are
-  opt-in only: 4 `@postgres` in `tests/integration/test_migrations_0002.py`,
-  2 `@postgres` in `tests/integration/test_postgres_store.py`, 2 `@ui`.
+- The baseline hermetic suite count after spec 022 is **765 tests**
+  (`uv run pytest -q` → 765 passed, 9 skipped on 2026-12-29). The 9 skipped are
+  opt-in only: 5 `@postgres` in `tests/integration/test_migrations_0002.py`,
+  2 `@postgres` in `tests/integration/test_postgres_store.py`,
+  1 `@postgres`/`@real_data` in `tests/evals/test_golden_thresholds.py`, 2 `@ui`.
 - Current evidence commands at that baseline:
   - `uv run ruff check --no-cache .` → All checks passed!
-  - `uv run pytest -q` → 573 passed, 8 skipped.
+  - `uv run pytest -q` → 765 passed, 9 skipped.
   - `TEST_DATABASE_URL=postgresql+psycopg://postgres@127.0.0.1:55432/customs_test uv run pytest -q -m postgres` → 6 passed.
   - `uv run pytest -q -m smoke` → 8 passed.
+  - `uv run pytest -q tests/test_docs_links.py` → 33 passed.
+  - `uv run python scripts/check_contract.py` → OK: all 11 UI-consumed routes are declared in the OpenAPI schema.
 - Post-ingestion end-to-end check without chat-LLM calls:
   `uv run python scripts/e2e_no_llm.py` → 22 checks passed, 0 failed
   (`FakeLLMClient` for chat, real OpenAI embeddings for query vectors, real
