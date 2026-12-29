@@ -7,7 +7,9 @@ verified, and where everything lives so nothing is lost when the agent changes.
 
 ## 1. What this project is
 
-A **Mexican customs classification RAG** (HS / LIGIE fracción / NICO) that
+**PACA — Product Analysis & Classification Agent** (package `customs_rag`, repo
+`finalproject-rgfr`) is a **Mexican customs classification RAG** (HS / LIGIE
+fracción / NICO) that
 supports **human review** of tariff classification. A user describes goods in
 natural language and the system returns candidate codes with the hierarchy path,
 justification steps, citations to the source document, a deterministic
@@ -18,7 +20,7 @@ confidence score, and an abstention path.
 - **Repo:** `https://github.com/RoyFlo360/finalproject-rgfr` (origin), branch
   `main`, workspace `C:\Users\dadan\OneDrive\Documentos\ai_master\final_project`.
   The `.git` was moved here from the empty clone `../finalproject-rgfr`.
-- **State:** M1–M11 are implemented (specs 001–012, commits `4849da3`, `62c205b`, `045dd65`, `499dfb2`, `fd07499`, `5a97064`, `f7b0617`, branch `final-proj-v1` **pushed**; PR #1 open against `main` with all checks green); application code exists
+- **State:** M1–M11 are implemented (specs 001–015, commits `4849da3`, `62c205b`, `045dd65`, `499dfb2`, `fd07499`, `5a97064`, `f7b0617`, `2afbbba`, branch `final-proj-v1` **pushed**; PR #1 open against `main` with all checks green); application code exists
   under `src/customs_rag/`, the JS UI in `ui/`, evals in `evals/`, prompt
   templates in `prompts/`. The real snapshot `2026.12.23.r0001` is ingested
   into local Postgres + pgvector (30,235 chunks, all embedded; snapshot
@@ -29,7 +31,7 @@ confidence score, and an abstention path.
   migrations applied, the mounted snapshot auto-ingested on first start
   (30,235 chunks), `/v1/snapshot` 200, `/v1/chunks/...` 200, CORS allow-list
   and the off-topic 422 verified, web UI served on `:8501`, the `@ui` Playwright
-  smoke green (`PLAYWRIGHT_UI=1 UI_BASE_URL=http://localhost:8501`). Suite: 541
+  smoke green (`PLAYWRIGHT_UI=1 UI_BASE_URL=http://localhost:8501`). Suite: 573
   hermetic passed, 8 skipped (opt-in), 8 smoke passed.
   Spec 007 (2026-12-25): the abstained card is colored by the numeric score
   band, shows the rank-1 candidate code when `result` is null, the
@@ -59,8 +61,24 @@ confidence score, and an abstention path.
   `src/customs_rag/ui_server.py` (`NoStoreRequestHandler` → `Cache-Control:
   no-store`, conditional headers dropped, module MIME pinned) serves the UI in
   `docker-compose.yml` (`web`) and the CI `ui-smoke` job; `ui/` unchanged.
-- **Next steps:** the user runs live chat-LLM tests via the UI; Logfire export
-  and the Redis cache are not implemented.
+  Spec 013 (2026-12-29): product named **PACA — Product Analysis & Classification
+  Agent**; `src/customs_rag/shared/product.py` constants, UI title/lockup,
+  OpenAPI `info.title`.
+  Spec 014 (2026-12-29): user-approved logo (`mockups/logos/PACA Logo.jpeg`)
+  vectorized to `ui/paca-logo.svg` (home screen empty state), `ui/paca-emblem.svg`
+  (top-bar mark) and `ui/paca-favicon.svg`; `.svg` served as `image/svg+xml`.
+  Spec 015 (2026-12-29): every classification call writes one plain-text agent
+  trace log `<level>-<timestamp>.txt` into `evals/logs_agent_trace/`
+  (`info`/`warning`/`error` prefix, sections `SESSION`, `AUDIT TRAIL`, `RESULT`,
+  `ISSUES`) under `evals/example_run_completition.txt`'s layout;
+  `customs_rag.observability.agent_trace.AgentTraceSink` +
+  `customs_rag.api.agent_trace.AgentTraceMiddleware`, settings
+  `AGENT_TRACE_LOG_ENABLED`/`AGENT_TRACE_LOG_DIR`, compose mount
+  `./evals/logs_agent_trace:/srv/agent-traces`; tests in
+  `tests/unit/test_agent_trace.py` (suite 573).
+- **Next steps:** the user runs live chat-LLM tests via the UI; Logfire export,
+  the Redis cache, reranker default-on, review-decision feedback into the golden
+  set and the mutation/performance CI jobs are not implemented.
 
 ## 2. Reference repositories (read-only)
 
@@ -309,14 +327,14 @@ are stripped by the output guardrail.
 5. Evidence, not assertions: paste commands and output; no passing claim without
    a run. Default tests hermetic; live LLM only behind `RAG_LIVE_LLM=1`.
 6. Git: origin is `https://github.com/RoyFlo360/finalproject-rgfr.git`.
-   The initial commit of planning docs may or may not exist yet — check
-   `git log --oneline`; never force-push, never commit secrets.
+   Git history is established and branch `final-proj-v1` is pushed; never
+   force-push, never commit secrets.
 7. When a trap bites twice, append a numbered entry to §7 (gotchas). Never
    renumber or delete an entry; mark fixed ones with the commit/spec.
 
 ## 7. Gotchas that have already bitten
 
-Numbered, append-only (legacy project reached 117; this list starts at 5).
+Numbered, append-only (legacy project reached 117; this list starts at 1).
 One line of symptom, the cause, the rule that prevents it, the file that
 enforces it. Rule of thumb: if it can bite twice, it becomes a gotcha.
 
@@ -429,9 +447,10 @@ enforces it. Rule of thumb: if it can bite twice, it becomes a gotcha.
 
 ## 8. Open items
 
-**None.** Backend design is closed, the UI questions were settled 2026-12-24,
-and milestones M1–M11 are implemented (specs 001–012, branch `final-proj-v1`
-pushed, PR #1 open against `main`).
+No open design questions. Backend design is closed, the UI questions were
+settled 2026-12-24, and milestones M1–M11 are implemented (specs 001–015,
+branch `final-proj-v1` pushed, PR #1 open against `main`). The two UI choices
+from plan §8 are recorded here for reference:
 
 1. **Production UI stack** — **vanilla ES modules**, no build step.
 2. **Chat persistence** — **server-side Postgres** tables `conversations` +

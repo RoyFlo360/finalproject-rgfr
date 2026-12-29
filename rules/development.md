@@ -6,12 +6,12 @@ How to place code, wire dependencies and add a route. Prescriptive: a change
 ## 1. Layout
 
 - Package root: `src/customs_rag/`. Tests: `tests/`.
-- Modules (plan Â§4.0): `shared`, `observability`, `api`, `corpus`, `retrieval`,
+- Modules (plan §4.0): `shared`, `observability`, `api`, `corpus`, `retrieval`,
   `classification`, `ui`, `evals`, `prompts/`. All are implemented (M1–M11);
   `corpus`, `retrieval` and `classification` follow the ports-and-adapters
   layout with `ports.py`, `schemas.py`, `fakes.py`, `adapters/` (or
   `llm_adapters.py`) and a Postgres `repository.py`.
-- One-way imports: `api` â†’ modules; `classification` â†’ `retrieval` â†’ `corpus`;
+- One-way imports: `api` → modules; `classification` → `retrieval` → `corpus`;
   `observability` and `shared` import nothing from `api` or feature modules;
   `corpus` never imports `retrieval` or `classification`. A module imports
   another only through its public surface (`schemas.py`, `ports.py`), never
@@ -86,7 +86,7 @@ the registered handlers map them:
 | `NotFoundError` | 404 | `not_found` |
 | `DependencyUnavailableError`, `RetrievalUnavailableError`, `EmbedderError` | 503 | `dependency_unavailable` |
 | `LLMUnavailableError` | 503 | `llm_unavailable` |
-| `ValidationFailedError` (pipeline) | fails the ingest run; not an HTTP error body on classify | â€” |
+| `ValidationFailedError` (pipeline) | fails the ingest run; not an HTTP error body on classify | — |
 | FastAPI `RequestValidationError` | 422 | `validation_error` (sanitised `details`, no input echo) |
 | unhandled `Exception` | 500 | `internal_error` |
 

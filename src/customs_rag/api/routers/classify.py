@@ -7,6 +7,7 @@ from typing import Annotated, Any
 import structlog
 from fastapi import APIRouter, Request
 
+from customs_rag.api.agent_trace import mark_classification
 from customs_rag.api.deps import resolve
 from customs_rag.classification.schemas import ClassificationRequest, ClassificationResponse
 from customs_rag.shared.dependencies import (
@@ -45,5 +46,6 @@ async def classify(
     answer: ClassificationResponse = service.classify(
         body, request_id=state.request_id, trace_id=state.trace_id
     )
+    mark_classification(request, answer)
     _record(repo, answer.request_id, answer.trace_id, answer.status)
     return answer

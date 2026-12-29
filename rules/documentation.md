@@ -19,7 +19,7 @@ A spec is required for:
 - any behaviour a test or Gherkin feature asserts.
 
 A typo, a test-only correction and a docs-only clarification do not need a spec;
-when in doubt write one â€” drafts are cheap.
+when in doubt write one — drafts are cheap.
 
 ### Spec lifecycle
 
@@ -52,7 +52,7 @@ Plans and reports live at the repository root and are never linked from `docs/`.
 ### Prompts
 
 - All prompt text lives in top-level `prompts/<use_case>/<version>/<role>.j2`
-  (Jinja2), one file per role (`system.j2`, `user.j2`, `examples.j2`, â€¦).
+  (Jinja2), one file per role (`system.j2`, `user.j2`, `examples.j2`, …).
 - A prompt is **never** built with f-strings, `+`, `%` or `.format()` in Python;
   code only calls `src/customs_rag/shared/prompt_loader.py`.
 - A behavioural prompt change is a **new version directory** (`v2/`), not an edit
@@ -101,8 +101,8 @@ In the same change as the code:
 
 - Code and docs disagreeing is a defect in one of them; decide which and fix it
   in the same change.
-- Precedence: code and tests â†’ implemented spec â†’ `plan.md` â†’ `AGENTS.md` â†’
-  `rules/` â†’ `docs/`.
+- Precedence: code and tests → implemented spec → `plan.md` → `AGENTS.md` →
+  `rules/` → `docs/`.
 - Stale numbers count as drift: test counts, model names, versions, ports,
   defaults, thresholds.
 - A renamed or deleted file must disappear from every document in the same
@@ -122,7 +122,7 @@ In the same change as the code:
 - English, concise, factual. No marketing prose, no emoji.
 - Name the file, endpoint, constant or command; avoid vague claims.
 - State limits and known defects plainly.
-- Mark anything not yet built as `PLANNED â€” not yet implemented`; do not
+- Mark anything not yet built as `PLANNED — not yet implemented`; do not
   describe it as existing.
 - Past and future belong in specs and plans, not in `docs/`, which describes
   what exists now.

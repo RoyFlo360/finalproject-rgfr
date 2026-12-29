@@ -823,6 +823,7 @@ function renderChat() {
     const empty = document.createElement('div');
     empty.className = 'chat-empty';
     empty.innerHTML =
+      '<img class="chat-empty-logo" src="./paca-logo.svg" alt="PACA — Product Analysis &amp; Classification Agent" width="220" height="142">' +
       'Nueva conversación. Describe la mercancía que quieres clasificar para comenzar.' +
       '<span class="chat-empty-hint">Cada resultado es una sugerencia para revisión humana, nunca una determinación legal.</span>';
     dom.thread.appendChild(empty);

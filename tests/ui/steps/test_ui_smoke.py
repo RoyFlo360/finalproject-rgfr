@@ -60,7 +60,9 @@ def browser_page() -> Iterator[Any]:
 
 
 def test_ui_page_loads(browser_page: Any) -> None:
-    assert browser_page.title().strip()
+    title = browser_page.title().strip()
+    assert title
+    assert "PACA" in title
 
 
 def test_main_tablist_has_two_tabs(browser_page: Any) -> None:

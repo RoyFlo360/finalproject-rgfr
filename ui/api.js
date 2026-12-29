@@ -1,4 +1,4 @@
-/* HTTP client for the customs-rag API (v1).
+/* HTTP client for the PACA API (v1, package customs-rag).
  *
  * Vanilla ES module, no build step. Every route is under /v1 and matches
  * docs/contract/ui-consumed-routes.json; scripts/check_contract.py asserts the

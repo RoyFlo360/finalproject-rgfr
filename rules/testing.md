@@ -67,7 +67,8 @@ All three box levels are required for a new subsystem.
   strategy × format × snapshot mode). Generate the combinations from a documented
   pairwise set, not by hand-picking three cases.
 - **State transition testing** for: ingest run lifecycle
-  (`queued → running → completed | failed | quarantined`), dataset snapshot
+  (`queued → running → completed | failed`; `unchanged` is a terminal no-op),
+  dataset snapshot
   lifecycle (`active → superseded`), API request lifecycle where applicable.
   Cover every valid transition, every invalid transition, and the terminal
   states.

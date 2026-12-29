@@ -46,7 +46,7 @@ markers are skipped unless their prerequisite is set:
 | `live_llm` | `RAG_LIVE_LLM=1` and a real provider key |
 | `ui` | `PLAYWRIGHT_UI=1` and a running server |
 
-The current hermetic suite count is 541 tests (`uv run pytest -q` → 541 passed,
+The current hermetic suite count is 573 tests (`uv run pytest -q` → 573 passed,
 8 skipped; the skips are opt-in: 4 `@postgres` in
 `tests/integration/test_migrations_0002.py`, 2 `@postgres` in
 `tests/integration/test_postgres_store.py`, 2 `@ui` in
@@ -117,7 +117,7 @@ docker run -d --name customs-pg -p 5432:5432 \
 | --- | --- | --- | --- | --- |
 | `postgres` | `pgvector/pgvector:pg16` | none | `pg_isready` | volume `postgres_data` |
 | `redis` | `redis/redis-stack:7.4.0-v0` | none | `redis-cli ping` | RediSearch |
-| `api` | `customs-rag:local` (built here) | `127.0.0.1:8000` | `GET /v1/health` | entrypoint runs migrations |
+| `api` | `customs-rag:local` (built here) | `127.0.0.1:8000` | `GET /v1/health` | entrypoint runs migrations; mounts `./evals/logs_agent_trace:/srv/agent-traces` (spec 015) |
 | `web` | `customs-rag:local` (same tag) | `${WEB_PORT:-8501}` | `GET /` | static UI server (`customs_rag.ui_server`, `Cache-Control: no-store`); `RUN_MIGRATIONS=false` |
 
 Validate without starting: `docker compose config --quiet`. Docker Desktop
@@ -135,6 +135,9 @@ OpenAI embedding calls); re-running the same snapshot is `unchanged`.
 `tests/test_docker_setup.py` pins the boundary as data. The `api` service
 overrides `DATABASE_URL` (`postgresql+psycopg://customs:customs@postgres:5432/customs`)
 and `REDIS_URL` (`redis://redis:6379`); both publish no host port.
+Every classification call writes one agent trace log file into
+`evals/logs_agent_trace/` on the host (`./evals/logs_agent_trace:/srv/agent-traces`,
+`AGENT_TRACE_LOG_DIR=/srv/agent-traces`); see `docs/observability.md`.
 `docker compose logs -f api` follows the API. `docker compose down` stops the
 stack; add `-v` to remove the Postgres volume.
 
@@ -241,6 +244,8 @@ the M1 subset plus the compose keys `WEB_PORT` and `RUN_MIGRATIONS`.
 | `MAX_QUERY_CHARS` | `2000` | maximum characters |
 | `IDEMPOTENCY_CACHE_SIZE` | `256` | in-process idempotency entries |
 | `PROMPT_VERSION` | `classify-v1` | prompt version echoed on responses |
+| `AGENT_TRACE_LOG_ENABLED` | `true` | write one agent trace log file per classification call |
+| `AGENT_TRACE_LOG_DIR` | `evals/logs_agent_trace` | agent trace log directory (relative to the repo root; compose sets `/srv/agent-traces`) |
 | `CACHE_ENABLED` | `true` | enable Redis cache |
 | `SEMANTIC_CACHE_THRESHOLD` | `0.92` | semantic cache cosine threshold |
 | `CACHE_TTL_SECONDS` | `86400` | cache entry TTL |
@@ -282,9 +287,15 @@ Implemented: `GET /v1/health`, `GET /v1/health/ready`, `POST /v1/classify`,
 
 ## Web UI
 
-The `web` service serves `ui/index.html`: the production UI (vanilla ES modules,
+The `web` service serves `ui/index.html`: the production UI of **PACA — Product
+Analysis & Classification Agent** (vanilla ES modules,
 two tabs, Customs Helper and Admin Panel) is implemented in `ui/app.js`,
-`ui/api.js`, `ui/answer-view.js`, `ui/prefs.js` and `ui/app.css`. The API base
+`ui/api.js`, `ui/answer-view.js`, `ui/prefs.js` and `ui/app.css`. The browser
+title and top-bar lockup show **PACA** with the vector emblem
+(`ui/paca-emblem.svg`), the Customs Helper empty state shows the full logo
+(`ui/paca-logo.svg`), and the favicon is `ui/paca-favicon.svg`; `ui_server.py`
+serves `.svg` as `image/svg+xml`. The OpenAPI `info.title` is
+`PACA — Product Analysis & Classification Agent`. The API base
 defaults to `http://localhost:8000`
 and is overridden with `?api=` or `window.CUSTOMS_API_BASE`. Interface
 preferences (theme, «Costos de la sesión», «Probar ejemplo») are persisted in

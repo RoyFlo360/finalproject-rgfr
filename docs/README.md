@@ -1,13 +1,14 @@
 # Documentation
 
-`docs/` describes what the system **is**. Prescriptive rules live in
+`docs/` describes what the system **is** — **PACA — Product Analysis &
+Classification Agent** (package `customs_rag`). Prescriptive rules live in
 [`rules/`](../rules/README.md); the approved plan is [`plan.md`](../plan.md);
 decision specs are in [`specs/`](../specs/README.md).
 
 A document is marked **implemented** when it describes code that exists, and
 **PLANNED — not yet implemented** when it describes a subsystem whose spec is
 accepted but whose code has not landed. Current state: milestones M1–M11 are
-implemented (specs 001–012); the corpus is ingested into Postgres, the API
+implemented (specs 001–015, including the PACA product name and agent trace log files); the corpus is ingested into Postgres, the API
 routers, JS UI and evals exist. Remaining PLANNED items: Logfire export, the
 Redis cache, the reranker enabled by default, review-decision feedback into the
 golden set, and the mutation and performance CI jobs. `docker compose up` was
@@ -57,7 +58,7 @@ verified on 2026-12-25 (four healthy services, migrations applied, auto-ingest
 | [`chunking.md`](chunking.md) | strategy, text format, metadata keys, chunk ids, uploads | implemented |
 | [`retrieval.md`](retrieval.md) | vector + lexical SQL, RRF, rerank, rate filter, degradation | implemented |
 | [`classification.md`](classification.md) | scope gate, query processing, confidence, abstention, citations, guardrails | implemented |
-| [`observability.md`](observability.md) | structlog, trace events, never-logged, Logfire, metrics | logging, events and trace sink implemented; Logfire, usage ledger and metrics PLANNED |
+| [`observability.md`](observability.md) | structlog, trace events, agent trace log files, never-logged, Logfire, metrics | logging, events, trace sink and agent trace logs implemented; Logfire, usage ledger and metrics PLANNED |
 | [`operations.md`](operations.md) | local run, Postgres, compose, migrations, ingestion, settings | implemented |
 | [`technologies.md`](technologies.md) | dependencies, models, prices, limits | implemented |
 | [`migration.md`](migration.md) | reference projects, DuckDB contract, GIR pages, deviations, NOTICE | implemented (record) |

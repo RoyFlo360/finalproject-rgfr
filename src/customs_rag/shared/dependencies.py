@@ -224,13 +224,13 @@ def get_lexicon_provider() -> Callable[[], frozenset[str]]:
 
 
 def get_trace_sink():
-    """NoopTraceSink under LLM_FAKE, otherwise the Postgres trace sink."""
+    """Postgres trace sink (wrapped in the agent trace log when enabled), Noop under LLM_FAKE."""
     from customs_rag.classification.repository import build_trace_sink
 
     settings = get_settings()
     return _cached(
         f"trace:{id(settings)}",
-        lambda: build_trace_sink(get_engine(), fake=settings.LLM_FAKE),
+        lambda: build_trace_sink(get_engine(), fake=settings.LLM_FAKE, settings=settings),
     )
 
 

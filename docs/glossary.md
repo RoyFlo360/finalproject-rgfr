@@ -4,6 +4,7 @@ Terms and concepts used across `docs/` and `rules/`.
 
 | Term | Meaning |
 | --- | --- |
+| **PACA** | **Product Analysis & Classification Agent** — the product name of this system (decided 2026-12-29, spec 013). The browser title, UI lockup and OpenAPI `info.title` show `PACA — Product Analysis & Classification Agent`; the Python package stays `customs_rag` and the container image tag stays `customs-rag:local`. |
 | **LIGIE** | Ley de los Impuestos Generales de Importación y de Exportación — the Mexican tariff law (LIGIE 2022 here). The corpus and every response carry a `ligie_version` such as `LIGIE-2022`. |
 | **HS** | Harmonized System — the international nomenclature of the World Customs Organization. HS2 = chapter (2 digits), HS4 = heading (4 digits), HS6 = subheading (6 digits). |
 | **NICO** | Número de Identificación Comercial — the 2-digit national commercial identifier added after the 8-digit fracción to make a 10-digit code (`nico10`). |
@@ -49,6 +50,7 @@ Terms and concepts used across `docs/` and `rules/`.
 | **Fallback (LLM)** | Two meanings: the `gpt-6-luna` model tried once when the primary fails; and the reformulation fallback (`source="fallback"`, confidence ≤ 0.5) when the LLM is unavailable. |
 | **LLM_FAKE** | Setting that selects the deterministic `FakeLLMClient` (and fake embedder) so end-to-end paths run without provider calls. |
 | **Trace event** | A row in `trace_events` per stage (`scope_gate`, `reformulate`, `retrieve`, `rerank`, `generate`, `guard`), carrying counts and decisions but never the query text. |
+| **Agent trace log** | One plain-text file per classification call under `evals/logs_agent_trace/` named `<level>-<timestamp>.txt` (`info` answered, `warning` abstained/refused, `error` 5xx), in the `evals/example_run_completition.txt` layout: `SESSION`, `AUDIT TRAIL`, `RESULT`, `ISSUES`. Written by `AgentTraceSink` / `AgentTraceMiddleware` (spec 015); never contains the query text. |
 | **request_id / trace_id** | Per-request correlation ids (`req_` / `tr_` + 16 hex), assigned by the correlation middleware, echoed as headers and in the response body. |
 | **query_hash** | The hash logged in place of the query text. |
 | **Idempotency key** | Optional client-supplied key; store key is `sha256(key + "\x00" + normalized_query)`. A replay returns the stored response without a provider call. |

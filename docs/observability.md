@@ -1,15 +1,17 @@
 # Observability
 
-Structured logs, per-request trace events, error capture and metrics. The
-stack is the same as the legacy project: **structlog + Pydantic Logfire**, no
-dedicated error-tracking vendor. Implemented: the structlog configuration
-(`src/customs_rag/observability/logging.py`), the correlation middleware that
-binds `request_id` and `trace_id` to the structlog contextvars, `events.emit`
-(`src/customs_rag/observability/events.py`), the `TraceSink` adapters
-(`src/customs_rag/observability/trace_sink.py`: `NoopTraceSink`,
-`FakeTraceSink`, `PostgresTraceSink`) and the `trace_events` table written by
-`POST /v1/classify` (migration `0003_conversations`). Logfire export, the
-metrics and the usage ledger are PLANNED — not yet implemented.
+Structured logs, per-request trace events, **agent trace log files**, error
+capture and metrics. The stack is the same as the legacy project: **structlog +
+Pydantic Logfire**, no dedicated error-tracking vendor. Implemented: the
+structlog configuration (`src/customs_rag/observability/logging.py`), the
+correlation middleware that binds `request_id` and `trace_id` to the structlog
+contextvars, `events.emit` (`src/customs_rag/observability/events.py`), the
+`TraceSink` adapters (`src/customs_rag/observability/trace_sink.py`:
+`NoopTraceSink`, `FakeTraceSink`, `PostgresTraceSink`), the agent trace log
+sink (`src/customs_rag/observability/agent_trace.py`: `AgentTraceSink`), the
+`trace_events` table written by `POST /v1/classify` (migration
+`0003_conversations`). Logfire export, the metrics and the usage ledger are
+PLANNED — not yet implemented.
 
 ## Structured logging
 
@@ -69,6 +71,40 @@ Ingest emits its own stage events (`extract`, `clean`, `normalize`, `validate`,
 `reconcile`, `chunk`, `embed`, `index`) stored on the `ingest_runs` row
 (`stages` JSONB), not in `trace_events`.
 
+## Agent trace log files (spec 015)
+
+Each call to the classification pipeline — `POST /v1/classify` and
+`POST /v1/conversations/{id}/messages` — writes **one plain-text report** under
+`evals/logs_agent_trace/` (setting `AGENT_TRACE_LOG_DIR`; compose mounts
+`./evals/logs_agent_trace:/srv/agent-traces`).
+
+- **File name:** `<level>-<YYYYMMDD>-<HHMMSS>-<mmm>.txt`, UTC timestamp of the
+  call finish; a `-2`, `-3`… suffix resolves same-millisecond collisions.
+- **Level in the name:** `info-…` answered; `warning-…` abstained
+  (`abstained` / `no_evidence`) or refused (`query_too_short`, `out_of_scope`,
+  `validation_error`, any 4xx); `error-…` 5xx (`llm_unavailable`,
+  `dependency_unavailable`, `internal_error`).
+- **Content:** the sectioned layout of `evals/example_run_completition.txt` —
+  `SESSION` (route, `request_id`, `trace_id`, `started_at`, `finished_at`,
+  `duration_ms`, `level`, `outcome` + HTTP status), `AUDIT TRAIL (system
+  calls)` (one `[  ok  ] HH:MM:SS.mmm  stage  key=value …` line per stage with
+  its own wall-clock timestamp), `RESULT` (status, code, confidence, band,
+  counts, model, latency) and `ISSUES` (abstention threshold note, missing
+  evidence, refusal/failure).
+- **Never the query text:** the lines carry counts, hashes, ids and decisions —
+  the never-logged list applies to these files too.
+- **Wiring:** `AgentTraceSink` (`src/customs_rag/observability/agent_trace.py`)
+  is the `TraceSink` adapter: `record()` buffers stage events per `trace_id` (and
+  forwards to the Postgres sink when `LLM_FAKE=false`); `finish()` writes the
+  file. `AgentTraceMiddleware` (`src/customs_rag/api/agent_trace.py`) runs inside
+  `CorrelationMiddleware`, so every call — including refusals raised before the
+  scope gate and unhandled 500s — is finalized after its response. The routers
+  call `mark_classification` with the outcome; the error handlers call
+  `mark_error` with the error code. Controlled by `AGENT_TRACE_LOG_ENABLED`
+  (default `true`); the hermetic test settings set it to `false`.
+- Writing a trace never changes a response and never raises (a failed write is
+  logged as `agent_trace_write_failed` and swallowed).
+
 ## Privacy: what is never logged
 
 The query text is never logged, never placed in `trace_events` and never
@@ -121,6 +157,9 @@ on messages; a separate ledger table is not implemented.
 - `src/customs_rag/observability/events.py` — `emit`.
 - `src/customs_rag/observability/trace_sink.py` — `NoopTraceSink`,
   `FakeTraceSink`, `PostgresTraceSink`.
+- `src/customs_rag/observability/agent_trace.py` — `AgentTraceSink` (file per
+  call), `render_trace`, `finish_call`, `level_for_outcome`; wired by
+  `AgentTraceMiddleware` in `src/customs_rag/api/agent_trace.py`.
 - `CorrelationMiddleware` in `src/customs_rag/api/main.py` — ids, contextvars,
   echoed headers.
 - `trace_events` and `request_log` tables (migration `0003_conversations`),

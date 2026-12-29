@@ -2,9 +2,9 @@
 
 ## This project
 
-customs-rag — Mexican customs classification RAG (decision support for human
-review). Original code in this repository is licensed under the Apache License
-2.0 (see LICENSE).
+customs-rag (PACA — Product Analysis & Classification Agent) — Mexican customs
+classification RAG (decision support for human review). Original code in this
+repository is licensed under the Apache License 2.0 (see LICENSE).
 
 ## Reference project: arancel-mx
 

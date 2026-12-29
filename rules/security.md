@@ -29,6 +29,7 @@ client.
 | `days` query param | positive integer window | conversations route |
 | `limit` query param | bounded (default 20) | ingest run listing |
 | probe timeout | 0 < t ≤ 30 s | `PROBE_TIMEOUT_SECONDS` |
+| agent trace log dir | `AGENT_TRACE_LOG_DIR` (default `evals/logs_agent_trace`) | trace files only; no query text, values capped at 64 chars |
 
 A new free-text field or numeric input lands with a bound in this table and in
 the schema in the same change. Unknown fields are rejected
@@ -59,7 +60,7 @@ governs logs and export, not the database record.
 - Extension allow-list from `INGEST_ALLOWED_EXTENSIONS`, lower-cased, compared
   on the suffix of the sanitised filename; anything else → 422
   `unsupported_file`.
-- Size cap per file from `INGEST_MAX_FILE_MB`; over cap → 422/413.
+- Size cap per file from `INGEST_MAX_FILE_MB`; over cap → 413 `file_too_large`.
 - Filenames are sanitised: strip directories and any `..` component; a name that
   attempts directory traversal (for example a path like `..` separated passwd
   file name) is rejected or reduced to its base name before any temp path is

@@ -1,13 +1,16 @@
-# customs-rag — quickstart
+# PACA — Product Analysis & Classification Agent (customs-rag) — quickstart
 
-Mexican customs classification RAG (HS / LIGIE fracción / NICO). Decision support
-for human review: the LLM is never the final decider. Every answer carries
-citations, a confidence signal and an abstention path.
+PACA (Product Analysis & Classification Agent) is a Mexican customs classification
+RAG (HS / LIGIE fracción / NICO). Decision support for human review: the LLM is
+never the final decider. Every answer carries citations, a confidence signal and
+an abstention path.
 
-**Status:** M1–M11 implemented (specs 001–012): ingestion, retrieval,
+**Status:** M1–M11 implemented (specs 001–015, product named PACA — Product
+Analysis & Classification Agent): ingestion, retrieval,
 classification API with scope gate and abstention, chat persistence, JS web UI
-and golden-set evals. Logfire export and the Redis cache are not implemented.
-See `plan.md`.
+and golden-set evals. Not implemented yet: Logfire export, the Redis cache,
+reranker default-on, review-decision feedback into the golden set, and the
+mutation/performance CI jobs. See `plan.md`.
 
 ## Run locally
 

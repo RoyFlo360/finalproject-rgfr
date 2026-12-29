@@ -302,7 +302,7 @@ def _run_cases(
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Run the customs-rag golden-set evals.")
+    parser = argparse.ArgumentParser(description="Run the PACA golden-set evals.")
     parser.add_argument("--limit", type=int, default=None, help="evaluate only the first N cases")
     parser.add_argument("--http", default="", help="base URL of a running API (default: in-process TestClient)")
     parser.add_argument("--live-llm", action="store_true", help="use the real LLM instead of FakeLLM (in-process mode)")

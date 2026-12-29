@@ -47,7 +47,7 @@ A conflict is a defect in the lower source; fix it in the same change.
 
 ## Status
 
-The project is at M11: milestones M1–M11 are implemented (specs 001–012) —
+The project is at M11: milestones M1–M11 are implemented (specs 001–013) —
 corpus ingestion, retrieval, classification API, chat/reviews/trace,
 observability trace sink, the JS UI and evals. Logfire export, the Redis cache,
 reranker default, review-decision feedback into the golden set and the

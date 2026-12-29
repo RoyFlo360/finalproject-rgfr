@@ -1,7 +1,6 @@
-/* Proposal 5 (v2) — Estación de Clasificación.
-   Scoped to mockups/05-estacion-v2.html and mockups/05-answer-styles.html.
-   Light + dark themes via [data-theme]. Confidence bands:
-   >= 75 high (green), 50..74 mid (yellow), < 50 low (red + blinking warning). */
+/* PACA — Product Analysis & Classification Agent (UI production stylesheet).
+   Originally from mockup 05-estacion-v2; light + dark themes via [data-theme].
+   Confidence bands: >= 75 high (green), 50..74 mid (yellow), < 50 low (red + blinking warning). */
 
 *, *::before, *::after { box-sizing: border-box; }
 html, body { margin: 0; padding: 0; }
@@ -105,17 +104,15 @@ body {
 }
 .brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .brand-mark {
-  width: 42px; height: 42px;
+  width: 56px; height: 42px;
   display: grid; place-items: center;
   border-radius: 12px;
-  background: var(--accent);
-  color: var(--accent-contrast);
-  font-family: var(--font-mono);
-  font-weight: 800;
-  font-size: 14px;
-  letter-spacing: .04em;
+  background: #ffffff;
+  border: 1px solid var(--border);
+  padding: 5px 6px;
   flex: 0 0 auto;
 }
+.brand-mark img { width: 100%; height: 100%; object-fit: contain; display: block; }
 .brand-title { font-size: 18px; font-weight: 800; line-height: 1.15; letter-spacing: -.015em; }
 .brand-sub { font-size: 11.5px; color: var(--muted); }
 
@@ -296,6 +293,17 @@ body {
   text-align: center;
   color: var(--muted);
   font-size: 13px;
+}
+.chat-empty-logo {
+  display: block;
+  width: 220px;
+  max-width: 80%;
+  height: auto;
+  margin: 0 auto 16px;
+  padding: 10px 12px;
+  background: #ffffff;
+  border: 1px solid var(--border);
+  border-radius: 16px;
 }
 
 /* ---------- Previous consult dropdown ---------- */

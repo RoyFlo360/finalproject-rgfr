@@ -13,6 +13,7 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.middleware.base import BaseHTTPMiddleware
 
+from customs_rag.api.agent_trace import AgentTraceMiddleware
 from customs_rag.api.errors import register_error_handlers
 from customs_rag.api.routers import (
     chunks,
@@ -26,6 +27,7 @@ from customs_rag.api.routers import (
 )
 from customs_rag.observability.logging import configure_logging
 from customs_rag.shared.config import Settings, get_settings
+from customs_rag.shared.product import PRODUCT_DISPLAY_NAME, PRODUCT_FULL_NAME, PRODUCT_NAME
 
 log = structlog.get_logger()
 
@@ -84,11 +86,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 task.cancel()
 
     app = FastAPI(
-        title="customs-rag",
+        title=PRODUCT_DISPLAY_NAME,
         version=settings.APP_VERSION,
         description=(
-            "Mexican customs classification RAG. Decision support for human review; "
-            "never a legal determination."
+            f"{PRODUCT_NAME} ({PRODUCT_FULL_NAME}). Mexican customs classification RAG. "
+            "Decision support for human review; never a legal determination."
         ),
         lifespan=lifespan,
     )
@@ -101,6 +103,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_methods=["GET", "POST"],
         allow_headers=["content-type", "idempotency-key"],
     )
+    # Added before CorrelationMiddleware so it runs inside it: the trace log
+    # needs the request_id / trace_id that CorrelationMiddleware assigns.
+    app.add_middleware(AgentTraceMiddleware)
     app.add_middleware(CorrelationMiddleware)
 
     register_error_handlers(app)

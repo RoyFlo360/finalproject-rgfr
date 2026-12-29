@@ -10,6 +10,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from customs_rag.api.agent_trace import mark_error
 from customs_rag.shared.exceptions import (
     DependencyUnavailableError,
     EmbedderError,
@@ -52,38 +53,46 @@ def register_error_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(QueryTooShortError)
     async def _query_too_short(request: Request, exc: QueryTooShortError) -> JSONResponse:
+        mark_error(request, "query_too_short")
         return _error(422, "query_too_short", SHORT_QUERY_MESSAGE, min_chars=exc.min_chars)
 
     @app.exception_handler(OutOfScopeError)
     async def _out_of_scope(request: Request, exc: OutOfScopeError) -> JSONResponse:
+        mark_error(request, "out_of_scope")
         return _error(422, "out_of_scope", OUT_OF_SCOPE_MESSAGE)
 
     @app.exception_handler(NotFoundError)
     async def _not_found(request: Request, exc: NotFoundError) -> JSONResponse:
+        mark_error(request, "not_found")
         return _error(404, "not_found", "Recurso no encontrado.")
 
     @app.exception_handler(DependencyUnavailableError)
     @app.exception_handler(RetrievalUnavailableError)
     @app.exception_handler(EmbedderError)
     async def _dependency_unavailable(request: Request, exc: Exception) -> JSONResponse:
+        mark_error(request, "dependency_unavailable")
         return _error(503, "dependency_unavailable", "Un servicio requerido no está disponible.")
 
     @app.exception_handler(LLMUnavailableError)
     async def _llm_unavailable(request: Request, exc: LLMUnavailableError) -> JSONResponse:
+        mark_error(request, "llm_unavailable")
         return _error(503, "llm_unavailable", "El modelo de lenguaje no está disponible.")
 
     @app.exception_handler(ValidationFailedError)
     async def _validation_failed(request: Request, exc: ValidationFailedError) -> JSONResponse:
+        mark_error(request, "validation_error")
         return _error(422, "validation_error", "Petición inválida.")
 
     @app.exception_handler(ApiError)
     async def _api_error(request: Request, exc: ApiError) -> JSONResponse:
+        mark_error(request, exc.code)
         return _error(exc.status_code, exc.code, exc.message, **exc.extra)
 
     @app.exception_handler(RequestValidationError)
     async def _request_validation(
         request: Request, exc: RequestValidationError
     ) -> JSONResponse:
+        mark_error(request, "validation_error")
         details = []
         for item in exc.errors():
             loc = [part if isinstance(part, (str, int)) else str(part)
@@ -104,4 +113,5 @@ def register_error_handlers(app: FastAPI) -> None:
         # Never log the exception message: a DB or parser error can embed user
         # input (query text) or a connection string (never-logged list).
         log.error("unhandled_error", error_type=type(exc).__name__)
+        mark_error(request, "internal_error")
         return _error(500, "internal_error", "Error interno.")

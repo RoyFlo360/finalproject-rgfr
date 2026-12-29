@@ -29,6 +29,7 @@ MODULE_MIME_TYPES = {
     ".js": "text/javascript",
     ".mjs": "text/javascript",
     ".css": "text/css",
+    ".svg": "image/svg+xml",
 }
 
 
@@ -59,7 +60,7 @@ def make_server(
 
 def main(argv: Sequence[str] | None = None) -> int:
     """Parse CLI arguments and serve the UI forever."""
-    parser = argparse.ArgumentParser(description="Serve the customs-rag UI with no-store caching.")
+    parser = argparse.ArgumentParser(description="Serve the PACA UI with no-store caching.")
     parser.add_argument("--port", type=int, default=DEFAULT_PORT)
     parser.add_argument("--bind", default=DEFAULT_BIND)
     parser.add_argument("--directory", default=str(DEFAULT_DIRECTORY))

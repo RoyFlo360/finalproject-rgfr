@@ -37,6 +37,8 @@ def build_settings(**overrides: Any) -> Settings:
         "OPENAI_API_KEY": "sk-test-dummy",
         "DEEPSEEK_API_KEY": "sk-test-dummy",
         "LLM_FAKE": True,
+        # Hermetic: a test must never write into the repo evals/logs_agent_trace/.
+        "AGENT_TRACE_LOG_ENABLED": False,
     }
     values.update(overrides)
     return Settings(_env_file=None, **values)
@@ -73,7 +75,7 @@ async def probe_redis_down() -> tuple[bool, str]:
 def isolated_env(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     """Strip settings-related environment variables for every test."""
     for key in list(os.environ):
-        if key.startswith(("CORS_", "DATABASE_", "REDIS_", "APP_", "LOG_LEVEL")):
+        if key.startswith(("CORS_", "DATABASE_", "REDIS_", "APP_", "LOG_LEVEL", "AGENT_TRACE_")):
             monkeypatch.delenv(key, raising=False)
     get_settings.cache_clear()
     yield

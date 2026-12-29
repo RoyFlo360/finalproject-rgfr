@@ -20,6 +20,9 @@ var/
 *.duckdb.wal
 *.sqlite
 
+# Agent trace log files written by classification calls (spec 015); keep the folder.
+evals/logs_agent_trace/*.txt
+
 # Tool state (local agent transcripts, IDE)
 .codewhale/state/
 .codewhale/

@@ -40,3 +40,6 @@ a changed contract is a new spec that supersedes the old one.
 | [010](010-conversation-message-ordering.md) | Conversation message ordering: user before assistant in each exchange | Implemented |
 | [011](011-ci-pipeline.md) | CI pipeline: lint gate, parallel image build, headless UI smoke, verified-image release gate | Implemented |
 | [012](012-ui-static-server-no-store.md) | UI static server sends `Cache-Control: no-store` (stale `app.js` hid the «Probar ejemplo» chips) | Implemented |
+| [013](013-product-name-paca.md) | Product name: PACA — Product Analysis & Classification Agent | Implemented |
+| [014](014-paca-logo-svg.md) | Final PACA logo converted to SVG and wired into the UI (header emblem, home screen, favicon) | Implemented |
+| [015](015-agent-trace-log-files.md) | Agent trace log files: one `<level>-<timestamp>.txt` per classification call | Implemented |

@@ -333,8 +333,9 @@ normalization helpers in `src/customs_rag/shared/text.py`, the prompt loader and
 the three v1 prompt sets. Service factories are process singletons so the
 idempotency cache and the scope-classifier cache persist across requests.
 
-Verified evidence (498 hermetic tests, 5 `@postgres`, 8 smoke, 22/22 e2e
-checks) is in `specs/004-classification-api.md`.
+Original verification is in `specs/004-classification-api.md`; current suite
+baseline is in `rules/qa.md` (547 hermetic passed, 8 skipped: 6 `@postgres`,
+2 `@ui`).
 
 ## Review feedback (PLANNED)
 

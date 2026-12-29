@@ -70,7 +70,7 @@ def main() -> int:
         PostgresChunkSearcher(engine, settings), embedder, NoopReranker(), settings
     )
     llm = FakeLLMClient()
-    trace = build_trace_sink(engine, fake=False)
+    trace = build_trace_sink(engine, fake=False, settings=settings)
     service = ClassificationService(
         retrieval, llm, settings, lexicon_provider=lexicon, trace_sink=trace
     )

@@ -1,8 +1,9 @@
-# Plan — Customs Classification RAG (Mexico)
+# Plan — PACA — Product Analysis & Classification Agent (Customs Classification RAG, Mexico)
 
-Status: **approved** — all design questions closed, all §9 gaps adopted (2026-12-23); implementation starts at M1 / spec 001. (No application code written yet.)
+Status: **approved** — all design questions closed, all §9 gaps adopted (2026-12-23). Implementation: M1–M11 implemented (specs 001–015; see `AGENTS.md`).
 2026-12-24: UI replaced by a JS web client with CORS; final mockup selected (`mockups/05-estacion-v2.html`); domain-scope gate added (§4.14); minimum query length lowered to 10 visible characters; production UI stack = vanilla ES modules; chat persistence = Postgres in the existing `postgres` service (§4.15). §8 is closed.
-Last updated: 2026-12-24
+2026-12-29: product named **PACA — Product Analysis & Classification Agent** (spec 013).
+Last updated: 2026-12-29 (implementation status aligned with `AGENTS.md`; plan scope unchanged)
 
 ## 1. Purpose
 

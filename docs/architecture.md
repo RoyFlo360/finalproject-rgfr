@@ -1,5 +1,6 @@
 ﻿# Architecture
 
+**PACA — Product Analysis & Classification Agent** (package `customs_rag`).
 What the system is and how its parts are wired. Scope and rationale live in
 `plan.md` §4.0–§4.15; this document is the descriptive map.
 
@@ -41,7 +42,8 @@ Status legend used below: **implemented** (exists in the repo now) and
   (`normalize_query`, `visible_length`, `strip_invisible`, `fold_text`),
   `prompt_loader.py` (`render`, `prompt_version`, `PromptNotFoundError`).
 - `observability`: `logging.py` (`configure_logging`), `events.py` (`emit`),
-  `trace_sink.py` (`NoopTraceSink`, `FakeTraceSink`, `PostgresTraceSink`).
+  `trace_sink.py` (`NoopTraceSink`, `FakeTraceSink`, `PostgresTraceSink`),
+  `agent_trace.py` (`AgentTraceSink`, `render_trace`, `finish_call`, `level_for_outcome`).
 - `api`: `main.py` (application factory, `CorrelationMiddleware`, CORS, lifespan
   auto-ingest), `deps.py`, `errors.py` (`register_error_handlers`), routers
   `health`, `classify`, `ingest`, `snapshot`, `chunks`, `trace`, `reviews`,
@@ -70,7 +72,8 @@ Status legend used below: **implemented** (exists in the repo now) and
   `ui/answer-view.js` (pure presentation helpers for the answer card:
   score bands, abstained headline, collapsed-row description; no DOM),
   `ui/prefs.js` (pure localStorage preference helpers; the «Probar ejemplo»
-  chips default to off).
+  chips default to off), and the PACA logo vectors `ui/paca-logo.svg` (full),
+  `ui/paca-emblem.svg` (header mark), `ui/paca-favicon.svg` (browser icon).
 - `ui_server.py` (repo-level `src/customs_rag/ui_server.py`): the `web` static
   server, `Cache-Control: no-store`, serves `ui/` for the `web` service and the
   CI `ui-smoke` job (spec 012).
@@ -221,7 +224,8 @@ Stage detail is in `docs/pipeline.md`; the chunk contract is in
 
 ## Browser client and CORS
 
-The browser loads the UI from the `web` origin and calls the API directly at
+The browser (product name **PACA**) loads the UI from the `web` origin and calls
+the API directly at
 `http://localhost:8000` (override via `?api=` or `window.CUSTOMS_API_BASE`).
 Single user, local-only, no authentication; the API is bound to
 loopback and the origin allow-list is explicit.

@@ -7,6 +7,7 @@ from typing import Annotated, Any
 import structlog
 from fastapi import APIRouter, Query, Request, status
 
+from customs_rag.api.agent_trace import mark_classification
 from customs_rag.api.deps import resolve
 from customs_rag.classification.schemas import (
     ClassificationRequest,
@@ -101,6 +102,7 @@ async def post_message(
     answer = service.classify(
         classification, request_id=state.request_id, trace_id=state.trace_id
     )
+    mark_classification(request, answer)
     user_message, assistant_message = repo.add_exchange(conversation_id, body.query, answer)
     _record(repo, answer.request_id, answer.trace_id, answer.status)
     return PostMessageResponse(

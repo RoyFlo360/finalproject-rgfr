@@ -177,6 +177,7 @@ way rate questions are answered from the corpus.
 
 Implemented (spec 003): `RetrievalService`, `rrf_fuse`, the rerank factory
 (`CrossEncoderReranker`, `NoopReranker`, `build_reranker`), the
-`PostgresChunkSearcher` adapter and the fakes. Verified with 498 hermetic tests,
-5 `@postgres` tests, and the no-LLM e2e (`scripts/e2e_no_llm.py`: 22 checks
-passed, `04021001` / `0402100100` top-1). Real reranking stays off by default.
+`PostgresChunkSearcher` adapter and the fakes. The no-LLM e2e
+(`scripts/e2e_no_llm.py`: 22 checks passed, `04021001` / `0402100100` top-1)
+verified the path; current suite baseline is in `rules/qa.md` (547 hermetic
+passed, 8 skipped). Real reranking stays off by default.

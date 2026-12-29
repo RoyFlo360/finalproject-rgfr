@@ -101,11 +101,20 @@ def _message(
     )
 
 
-def build_trace_sink(engine: Engine, *, fake: bool = False):
-    """NoopTraceSink under LLM_FAKE, otherwise the Postgres trace sink."""
+def build_trace_sink(engine: Engine, *, fake: bool = False, settings: Any = None):
+    """Trace sink wiring: Postgres under real LLMs, Noop under LLM_FAKE.
+
+    When ``settings.AGENT_TRACE_LOG_ENABLED`` is true the selected sink is wrapped
+    in ``AgentTraceSink`` so every classification call also writes one
+    ``<level>-<timestamp>.txt`` report under ``settings.agent_trace_log_dir``.
+    """
+    from customs_rag.observability.agent_trace import AgentTraceSink
     from customs_rag.observability.trace_sink import NoopTraceSink, PostgresTraceSink
 
-    return NoopTraceSink() if fake else PostgresTraceSink(engine)
+    backend = None if fake else PostgresTraceSink(engine)
+    if settings is not None and settings.AGENT_TRACE_LOG_ENABLED:
+        return AgentTraceSink(settings.agent_trace_log_dir, downstream=backend)
+    return backend if backend is not None else NoopTraceSink()
 
 
 class PostgresClassificationRepository:

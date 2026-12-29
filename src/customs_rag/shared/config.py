@@ -74,6 +74,11 @@ class Settings(BaseSettings):
     IDEMPOTENCY_CACHE_SIZE: int = Field(default=256, gt=0)
     PROMPT_VERSION: str = "classify-v1"
 
+    # --- agent trace log files ----------------------------------------------
+    # One <level>-<timestamp>.txt report per classification call (spec 015).
+    AGENT_TRACE_LOG_ENABLED: bool = True
+    AGENT_TRACE_LOG_DIR: str = "evals/logs_agent_trace"
+
     # --- cache --------------------------------------------------------------
     CACHE_ENABLED: bool = True
     SEMANTIC_CACHE_THRESHOLD: float = Field(default=0.92, ge=0, le=1)
@@ -99,6 +104,12 @@ class Settings(BaseSettings):
     def cors_origins(self) -> list[str]:
         """The allow-list as a list of origins."""
         return [origin.strip() for origin in self.CORS_ALLOWED_ORIGINS.split(",") if origin.strip()]
+
+    @property
+    def agent_trace_log_dir(self) -> Path:
+        """Trace log directory; a relative path resolves against the repository root."""
+        directory = Path(self.AGENT_TRACE_LOG_DIR)
+        return directory if directory.is_absolute() else REPO_ROOT / directory
 
     @property
     def allowed_extensions(self) -> set[str]:

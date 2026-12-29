@@ -24,12 +24,14 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 COMPOSE = REPO_ROOT / "docker-compose.yml"
 WORKFLOW = REPO_ROOT / ".github" / "workflows" / "ci.yml"
 APP_JS = b"export const x = 1;\n"
+SVG = b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"></svg>'
 
 
 @pytest.fixture()
 def ui_site(tmp_path: Path) -> Path:
     (tmp_path / "index.html").write_bytes(b"<!DOCTYPE html><title>x</title>")
     (tmp_path / "app.js").write_bytes(APP_JS)
+    (tmp_path / "paca-logo.svg").write_bytes(SVG)
     return tmp_path
 
 
@@ -69,6 +71,15 @@ def test_javascript_is_served_with_a_module_mime_type(base_url: str) -> None:
     lowered = {key.lower(): value for key, value in headers.items()}
     assert lowered.get("content-type", "").startswith("text/javascript")
     assert body == APP_JS
+
+
+def test_svg_logo_is_served_with_svg_mime_and_no_store(base_url: str) -> None:
+    status, headers, body = _get(base_url + "/paca-logo.svg")
+    assert status == 200
+    lowered = {key.lower(): value for key, value in headers.items()}
+    assert lowered.get("content-type", "").startswith("image/svg+xml")
+    assert lowered.get("cache-control") == "no-store"
+    assert body == SVG
 
 
 def test_conditional_request_still_returns_the_full_body(base_url: str) -> None:
