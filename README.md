@@ -21,24 +21,24 @@ queries, `query_reformulation`, `classification`).
 
 ```mermaid
 flowchart TD
-    A["user_input"] --> B["normalize_min_length"]
-    B -->|"too short"| BX["422 query_too_short"]
-    B --> C["scope_gate"]
-    C -->|"out_of_scope"| CX["422 out_of_scope incl. prompt_injection - zero provider calls"]
-    C --> D["cache_lookup"]
-    D -->|"cache hit"| DX["response - stored answer with current ids"]
-    D -->|"miss"| E["query_reformulation_llm_call"]
-    E --> F["embed_and_hybrid_retrieve"]
-    F --> G["rrf_fuse"]
-    G --> H["rerank"]
-    H --> I{"no_evidence_check"}
-    I -->|"empty candidates"| IX["status=no_evidence - abstain, no generation call"]
-    I -->|"candidates"| J["grounded_generation_llm_call"]
-    J --> K["output_guardrails"]
-    K --> L["confidence_rubric"]
-    L --> M{"threshold_abstain_check"}
-    M -->|"below 0.70 or no chosen chunk"| MX["status=abstained - result null"]
-    M -->|"at or above 0.70"| N["status=answered - result + rates from metadata"]
+    A[user_input] --> B[normalize_min_length]
+    B -->|too short| BX[422 query_too_short]
+    B --> C[scope_gate]
+    C -->|out_of_scope| CX[422 out_of_scope zero provider calls]
+    C --> D[cache_lookup]
+    D -->|cache hit| DX[stored response with current ids]
+    D -->|miss| E[query_reformulation_llm_call]
+    E --> F[embed_and_hybrid_retrieve]
+    F --> G[rrf_fuse]
+    G --> H[rerank]
+    H --> I{no_evidence_check}
+    I -->|empty candidates| IX[status no_evidence abstain no generation call]
+    I -->|candidates| J[grounded_generation_llm_call]
+    J --> K[output_guardrails]
+    K --> L[confidence_rubric]
+    L --> M{threshold_abstain_check}
+    M -->|below threshold| MX[status abstained result null]
+    M -->|at or above threshold| N[status answered result from metadata]
 ```
 
 ```text
