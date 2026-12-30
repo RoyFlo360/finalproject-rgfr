@@ -12,6 +12,51 @@ persistence, JS web UI, golden-set evals with review-feedback export, Logfire
 export, Redis response cache, reranker default-on, scheduled quality workflows
 and usage ledger/metrics. See `plan.md`.
 
+## Pipeline (classification request)
+
+Fixed, deterministic sequence inside `ClassificationService.classify`
+(`src/customs_rag/classification/service.py`); no agent loop, no tool calls —
+three bounded structured LLM calls at most (`scope_gate` only for ambiguous
+queries, `query_reformulation`, `classification`).
+
+```text
+user_input
+  -> normalize_min_length
+  -> scope_gate
+  -> cache_lookup
+  -> query_reformulation_llm_call
+  -> embed_and_hybrid_retrieve
+  -> rrf_fuse
+  -> rerank
+  -> no_evidence_check
+  -> grounded_generation_llm_call
+  -> output_guardrails
+  -> confidence_rubric
+  -> threshold_abstain_check
+  -> response
+```
+
+| Phase | What it does |
+| --- | --- |
+| `user_input` | `POST /v1/classify` (stateless) or `POST /v1/conversations/{id}/messages` (persisted exchange); correlation ids assigned, body validated against `ClassificationRequest` (`extra="forbid"`). |
+| `normalize_min_length` | Strips invisible characters, collapses whitespace; visible length below 10 → 422 `query_too_short` (no provider call). Idempotency lookup on `sha256(key + "\x00" + normalized)`. |
+| `scope_gate` | Deterministic screen (`customs_signal`, `product_grounding`, `prompt_injection_intent`, `off_topic_intent`) first; a tiny bounded classifier only for ambiguous rows. Refusal → 422 `out_of_scope`, zero provider calls. Prompt-injection intent without a customs signal is refused deterministically as `reason_code=prompt_injection`. |
+| `cache_lookup` | Redis exact + semantic response cache (bucket = `PROMPT_VERSION` + canonical `rate_filter`). A hit returns the stored response with current ids, `generation.cache_hit="hit"` and a `cache` trace stage; no reformulation, retrieval or generation. Errors degrade to a miss. |
+| `query_reformulation_llm_call` | One structured LLM call returns `search_query`, 1–3 `variants`, extracted `ClassificationQuery` facets and confidence. Nothing invented; on LLM failure the cleaned text is used (`source="fallback"`, confidence capped at 0.5). |
+| `embed_and_hybrid_retrieve` | Each distinct variant is embedded once; for each, vector search (HNSW cosine) and lexical search (Spanish FTS, OR over lexemes) run with `limit = top_k*4`. A `rate_filter` uses the structured JSONB path instead and makes no embedding call. |
+| `rrf_fuse` | Reciprocal rank fusion (`k = 60`) over all result lists; rank-based, no score normalization. |
+| `rerank` | Cross-encoder reranks the top `top_k*3` down to `top_k` (default 8) when active; a no-op keeps the fused order when `sentence_transformers` is absent or `RERANK_ENABLED=false`. |
+| `no_evidence_check` | Retrieval guard: empty candidate list → `status="no_evidence"`, `abstained=true`, `result=null`, `candidates=[]`, retry guidance in `missing_evidence`, `confidence.band="insufficient"`, no generation LLM call. In short: it's the "we found zero evidence, so say so honestly and stop" guard — it guarantees we never call the generation LLM on an empty context, and it leaves the user with a retry hint instead of an invented code. |
+| `grounded_generation_llm_call` | One structured LLM call over the retrieved chunks returns `summary`, `steps[]` (each with `evidence_chunk_ids`), `chosen_chunk_id` and `missing_evidence[]`. A schema failure falls back to a retrieval-only answer. |
+| `output_guardrails` | Validates the output schema; keeps only steps whose evidence ids exist among the retrieved chunks; removes and counts unsupported claims; builds `citations[]` with provenance and links them to the steps. |
+| `confidence_rubric` | Deterministic score: `0.40*retrieval_similarity + 0.30*rerank_score + 0.15*candidate_agreement + 0.15*evidence_coverage`; bands `high` ≥ 0.75, `medium` ≥ 0.50, `low` < 0.50, `insufficient` when abstained. LLM self-report is advisory only. |
+| `threshold_abstain_check` | Score below `ABSTENTION_THRESHOLD` (0.70) or no chosen chunk → `status="abstained"`, `result=null`, `confidence.band="insufficient"`; otherwise `status="answered"` with `result` (code, path, rates from chunk metadata). |
+| `response` | `ClassificationResponse` (`answered` / `abstained` / `no_evidence`) with citations, review endpoint and trace; answers and abstentions are stored in the response cache, refusals and `no_evidence` never are; usage ledger and `request_log` updated. |
+
+Detail: `docs/classification.md` (gate, rubric, abstention), `docs/data-flows.md`
+(request flow and degradation matrix), `docs/retrieval.md` (hybrid search, RRF,
+rerank, rate filter path).
+
 ## Run locally
 
 ```bash
