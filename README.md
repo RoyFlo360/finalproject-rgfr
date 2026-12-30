@@ -162,3 +162,13 @@ tests are opt-in behind `RAG_LIVE_LLM=1` (M8+).
 - `rules/` — prescriptive rules for changes.
 - `docs/` — what the system is.
 - `AGENTS.md` — orientation for the next agent.
+
+## License
+
+**Apache-2.0** — see [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE) (attribution
+for `arancel-mx`, also Apache-2.0, from which parts of the ingestion pipeline
+are derived; deployment-specific details are in `docs/technologies.md`). It is
+permissive: use, modify, redistribute and sell the software, including in
+proprietary products, with attribution; it includes an express patent grant and
+grants no trademark rights. The government customs data (LIGIE snapshot) is
+consumed read-only and retains its own legal status.
