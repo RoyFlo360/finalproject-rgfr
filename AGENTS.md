@@ -7,7 +7,9 @@ verified, and where everything lives so nothing is lost when the agent changes.
 
 ## 1. What this project is
 
-A **Mexican customs classification RAG** (HS / LIGIE fracción / NICO) that
+**PACA — Product Analysis & Classification Agent** (package `customs_rag`, repo
+`finalproject-rgfr`) is a **Mexican customs classification RAG** (HS / LIGIE
+fracción / NICO) that
 supports **human review** of tariff classification. A user describes goods in
 natural language and the system returns candidate codes with the hierarchy path,
 justification steps, citations to the source document, a deterministic
@@ -18,11 +20,111 @@ confidence score, and an abstention path.
 - **Repo:** `https://github.com/RoyFlo360/finalproject-rgfr` (origin), branch
   `main`, workspace `C:\Users\dadan\OneDrive\Documentos\ai_master\final_project`.
   The `.git` was moved here from the empty clone `../finalproject-rgfr`.
-- **State:** planning only. No application code, no `src/`, no configs, no
-  `pyproject.toml` yet. `plan.md` is draft v3 with all design questions closed.
-- **Next step:** plan approved for implementation (all §9 gaps adopted
-  2026-12-23). Start **M1 / spec 001** (repo skeleton, config, docker compose,
-  health, Alembic baseline, CI).
+- **State:** M1–M11 are implemented (specs 001–022, commits `4849da3`, `62c205b`, `045dd65`, `499dfb2`, `fd07499`, `5a97064`, `f7b0617`, `2afbbba`, `b5d5bd6`, branch `final-proj-v1`; PR #1 open against `main` with all checks green on `2afbbba`); application code exists
+  under `src/customs_rag/`, the JS UI in `ui/`, evals in `evals/`, prompt
+  templates in `prompts/`. The real snapshot `2026.12.23.r0001` is ingested
+  into local Postgres + pgvector (30,235 chunks, all embedded; snapshot
+  `snap_8a81439ca5ef`, state `active`); the 86-case golden set and migrations
+  `0003_conversations` + `0004_request_log_context` exist. The no-LLM e2e passes 22/22
+  (`uv run python scripts/e2e_no_llm.py`). **Docker works on this host since
+  2026-12-25:** `docker compose up --build -d` has all four services healthy,
+  migrations applied, the mounted snapshot auto-ingested on first start
+  (30,235 chunks), `/v1/snapshot` 200, `/v1/chunks/...` 200, CORS allow-list
+  and the off-topic 422 verified, web UI served on `:8501`, the `@ui` Playwright
+  smoke green (`PLAYWRIGHT_UI=1 UI_BASE_URL=http://localhost:8501`). Suite: 765
+  hermetic passed, 9 skipped (opt-in), 8 smoke passed.
+  Spec 007 (2026-12-25): the abstained card is colored by the numeric score
+  band, shows the rank-1 candidate code when `result` is null, the
+  reformulation call uses `min(1024, LLM_MAX_OUTPUT_TOKENS)`, and
+  `LiteLLMClient` handles the `gpt-6-luna` reasoning fallback.
+  Spec 008 (2026-12-27): `LLM_MAX_OUTPUT_TOKENS` default is `3000` (the
+  reformulation cap stays 1024) and the «Probar ejemplo» chips sit behind the
+  Admin Panel preference «Mostrar «Probar ejemplo» en Customs Helper», off by
+  default (`ui/prefs.js`, `showDemoChips`).
+  Spec 009 (2026-12-27): scope-gate classifier budget is `SCOPE_GATE_MAX_TOKENS`
+  (256) and `SCOPE_GATE_TIMEOUT_SECONDS` (10.0 s); the old 16-token / 2 s
+  budget truncated the JSON and degraded brand-only product queries («Mac Book
+  pro») to `out_of_scope`.
+  Spec 010 (2026-12-27): conversation messages are ordered user-before-assistant
+  on a shared timestamp (`CASE role WHEN 'user' THEN 0 ELSE 1 END`), and
+  `add_exchange` writes the assistant at `now + 1 µs`; the random-id tie-break
+  could put the assistant first and render «Sin respuesta registrada».
+  Spec 011 (2026-12-27): CI is `lint` → (`image` ‖ `regression`) →
+  (`smoke` ‖ `ui-smoke`, headless Chromium) → `image-verified`; each push pushes
+  an immutable `ghcr.io/royflo360/finalproject-rgfr:sha-<commit>` image and the
+  gate promotes it to `:verified` (`:latest` on `main`) only when every test job
+  passed. Nine `I001` import-order errors were fixed; `playwright` is in the
+  `ui` dependency group; `tests/test_ci_workflow.py` pins the graph.
+  Spec 012 (2026-12-27): the «Probar ejemplo» toggle painted ON but the chips
+  stayed hidden because `python -m http.server` sent no `Cache-Control` and the
+  browser paired a fresh `index.html` with a cached pre-spec-008 `app.js`. Fix:
+  `src/customs_rag/ui_server.py` (`NoStoreRequestHandler` → `Cache-Control:
+  no-store`, conditional headers dropped, module MIME pinned) serves the UI in
+  `docker-compose.yml` (`web`) and the CI `ui-smoke` job; `ui/` unchanged.
+  Spec 013 (2026-12-29): product named **PACA — Product Analysis & Classification
+  Agent**; `src/customs_rag/shared/product.py` constants, UI title/lockup,
+  OpenAPI `info.title`.
+  Spec 014 (2026-12-29): user-approved logo (`mockups/logos/PACA Logo.jpeg`)
+  vectorized to `ui/paca-logo.svg` (home screen empty state), `ui/paca-emblem.svg`
+  (top-bar mark) and `ui/paca-favicon.svg`; `.svg` served as `image/svg+xml`.
+  Spec 015 (2026-12-29): every classification call writes one plain-text agent
+  trace log `<level>-<timestamp>.txt` into `evals/logs_agent_trace/`
+  (`info`/`warning`/`error` prefix, sections `SESSION`, `AUDIT TRAIL`, `RESULT`,
+  `ISSUES`) under `evals/example_run_completition.txt`'s layout;
+  `customs_rag.observability.agent_trace.AgentTraceSink` +
+  `customs_rag.api.agent_trace.AgentTraceMiddleware`, settings
+  `AGENT_TRACE_LOG_ENABLED`/`AGENT_TRACE_LOG_DIR`, compose mount
+  `./evals/logs_agent_trace:/srv/agent-traces`; tests in
+  `tests/unit/test_agent_trace.py` (suite 573).
+  Spec 016 (2026-12-29): prompt-injection and meta-instruction refusal in the
+  scope gate (`PROMPT_INJECTION_PATTERNS`, `prompt_injection_intent`,
+  `reason_code=prompt_injection`, zero provider calls); the classifier prompt
+  is `scope_gate/v2`; function words join `STOPWORDS`.
+  Spec 017 (2026-12-29): guarded Logfire export (`observability/logfire.py`,
+  `LOGFIRE_ENABLED`/`LOGFIRE_TOKEN`/`LOGFIRE_SERVICE_NAME`, `LogfireTraceSink`
+  with redaction).
+  Spec 018 (2026-12-29): Redis exact + semantic response cache
+  (`classification/cache.py`, `CACHE_LOG_ONLY`, `generation.cache_hit`).
+  Spec 019 (2026-12-29): `RERANK_ENABLED` default `true` (lazy optional
+  cross-encoder, no-op with `reranker_unavailable` warning when absent).
+  Spec 020 (2026-12-29): migration `0004_request_log_context` (`request_log.`
+  `query_text`/`result_code`), `evals/review_feedback.py`,
+  `scripts/export_review_cases.py`.
+  Spec 021 (2026-12-29): `.github/workflows/quality.yml` (dispatch + weekly
+  schedule: `performance` marker + mutmut decision-logic scope),
+  `tests/evals/test_golden_thresholds.py` (`@real_data` + `@postgres`).
+  Spec 022 (2026-12-29): `observability/usage_ledger.py`, `metrics.py`,
+  `GET /v1/usage`, `GET /v1/metrics`.
+  Spec 023 (2026-12-30, implemented 2027-01-01): bounded, feature-flagged
+  classification agent with read-only tools (`AGENT_ENABLED=false`;
+  `classification/agent.py`, `classification/tools.py`,
+  `LiteLLMClient.call_with_tools`, `prompts/agent/v1/`, `tool:<name>` and
+  `agent` trace rows; bounds `AGENT_MAX_STEPS` 6, `AGENT_MAX_TOOL_CALLS` 6,
+  `AGENT_TIMEOUT_SECONDS` 60.0, `AGENT_MAX_COST_USD` 0.06 per request;
+  fallback to the deterministic pipeline on any stop reason).
+  Spec 024 (2027-01-01): `_coerce_grounded_answer` + one repair turn
+  (`prompts/agent/v2/`), trace log `INPUT` section (`user_query`,
+  `search_query`, `query_variants`) and `TOOLS (agent calls)` section with the
+  `why` phrase; the local trace file carries the query text (logs, trace_events
+  and Logfire still do not).
+  Spec 025 (2027-01-01): `ClassificationResponse.chosen_candidate` (the
+  generator's chosen candidate, optional) so the abstained card header and
+  collapsed row show the chosen candidate (e.g. 2201.10.02) instead of the
+  retrieval rank-1 (2705.00.01 00) when `result` is null; UI falls back to
+  rank-1 when the field is absent. Confidence/threshold/ranking unchanged.
+  Spec 026 (2027-01-01): reranker activation — optional `rerank` dependency group
+  (`sentence-transformers>=3.0` + CPU-only `torch` from the `pytorch-cpu` index),
+  `uv sync --frozen --group rerank` in the Dockerfile, `hf_cache` compose volume
+  (`HF_HOME`), `_sigmoid` in `retrieval/rerank.py` (the mmarco cross-encoder
+  returns raw logits; mapped to 0..1 `rerank_score`).
+  Spec 027 (2027-01-01): reranker startup prefetch (`RerankerStatus`, background
+  `prefetch()` in the API lifespan when `RERANK_ENABLED=true` and
+  `LLM_FAKE=false`), `GET /v1/rerank/status`, Admin Panel «Reranker
+  (cross-encoder)» card polling the download progress.
+- **Next steps:** the user runs live chat-LLM tests via the UI; the
+  remaining non-hermetic verifications are a live Logfire export, a live Redis
+  Stack round-trip, real cross-encoder inference, the `@postgres` tests, the
+  golden threshold gate and a GitHub Actions dispatch of `quality.yml`.
 
 ## 2. Reference repositories (read-only)
 
@@ -223,15 +325,36 @@ are stripped by the output guardrail.
   §4.12 review record, §4.13 legacy cross-cutting practices + gotchas
   discipline, **§4.14 domain-scope gate**, migration, milestones M0–M12,
   decisions log (§7), closed open-questions (§8), gaps (§9).
-- `mockups/` — UI design references (not app code, not committed yet):
+- `mockups/` — UI design references (committed in `fadc430`):
   `05-estacion-v2.html` + `v2/app.css` + `v2/app.js` are the **final** UI
   mockup (two tabs, chats sidebar, Design C «Pestañas», Admin preferences,
   dark/light); `05-answer-styles.html` shows the three answer-card designs
   (A, B, C); `01`–`04`, `05-estacion-clasificacion.html`, `index.html`,
   `shared/*` are frozen history and must not be modified.
-- `docs/README.md`, `docs/decisions.md`, `docs/decisions/0000-template.md`.
-- `rules/README.md`, `rules/testing.md`, `rules/documentation.md`.
-- `specs/README.md`, `specs/TEMPLATE.md`.
+- `docs/README.md`, `docs/decisions.md`, `docs/decisions/0000-template.md`,
+  `docs/architecture.md`, `docs/classification.md`, `docs/data-model.md`,
+  `docs/data-flows.md`, `docs/pipeline.md`, `docs/chunking.md`, `docs/retrieval.md`,
+  `docs/observability.md`, `docs/operations.md`, `docs/technologies.md`,
+  `docs/migration.md`, `docs/glossary.md`, `docs/contract/ui-consumed-routes.json`.
+- `rules/README.md`, `rules/testing.md`, `rules/documentation.md`, `rules/development.md`,
+  `rules/api.md`, `rules/pipeline.md`, `rules/data.md`, `rules/chunking.md`,
+  `rules/retrieval.md`, `rules/security.md`, `rules/qa.md`, `rules/closeout.md`.
+- `specs/README.md`, `specs/TEMPLATE.md`, `specs/001-repo-skeleton.md` through
+  `specs/022-usage-ledger-and-metrics.md` (all Implemented).
+- Code: `pyproject.toml`, `uv.lock`, `.python-version`, `src/customs_rag/`
+  (`shared`, `observability`, `api`, `corpus`, `retrieval`, `classification`),
+  `ui/index.html`, `ui/app.css`, `ui/app.js`, `ui/api.js`, `ui/answer-view.js`,
+  `ui/prefs.js`, `ui/paca-*.svg`, `prompts/` (scope_gate at v2, query_reformulation
+  and classification at v1), `evals/golden_set.json`, `evals/run.py`,
+  `evals/thresholds.json`, `evals/review_feedback.py`, `alembic/versions/0001_baseline.py`,
+  `0002_corpus.py`, `0003_conversations_reviews_traces.py` (revision
+  `0003_conversations`), `0004_request_log_context.py`, `scripts/ingest_snapshot.py`,
+  `scripts/e2e_no_llm.py`, `scripts/check_contract.py`,
+  `scripts/export_review_cases.py`, `tests/` (unit, integration, contract, security,
+  maintainability, performance, bdd, ui, evals, `tests/integration/test_postgres_store.py`,
+  `tests/test_docs_links.py`, `tests/test_quality_workflow.py`).
+- Container/CI: `Dockerfile`, `docker-compose.yml`, `docker-entrypoint.sh`, `.dockerignore`, `.github/workflows/ci.yml`, `.github/workflows/quality.yml`.
+- Repo hygiene: `README.md`, `LICENSE` (Apache-2.0), `NOTICE`, `.env.example`.
 - `.codewhale/instructions.md` — project instructions (read `plan.md` first,
   reference repos read-only, no code before approval, spec-first).
 - `AGENTS.md` — this file.
@@ -252,14 +375,14 @@ are stripped by the output guardrail.
 5. Evidence, not assertions: paste commands and output; no passing claim without
    a run. Default tests hermetic; live LLM only behind `RAG_LIVE_LLM=1`.
 6. Git: origin is `https://github.com/RoyFlo360/finalproject-rgfr.git`.
-   The initial commit of planning docs may or may not exist yet — check
-   `git log --oneline`; never force-push, never commit secrets.
+   Git history is established and branch `final-proj-v1` is pushed; never
+   force-push, never commit secrets.
 7. When a trap bites twice, append a numbered entry to §7 (gotchas). Never
    renumber or delete an entry; mark fixed ones with the commit/spec.
 
 ## 7. Gotchas that have already bitten
 
-Numbered, append-only (legacy project reached 117; this list starts at 5).
+Numbered, append-only (legacy project reached 117; this list starts at 1).
 One line of symptom, the cause, the rule that prevents it, the file that
 enforces it. Rule of thumb: if it can bite twice, it becomes a gotcha.
 
@@ -278,19 +401,138 @@ enforces it. Rule of thumb: if it can bite twice, it becomes a gotcha.
 5. **A mutated default reaches a real model.** In mutation runs and hermetic
    tests, an autouse fixture stubs the dependency factories; the real model is
    only reachable behind `RAG_LIVE_LLM=1`.
+6. **`alembic downgrade base` leaves an empty `alembic_version` table.** Asserting
+   the table is gone fails; assert its rows are empty instead. Enforced by
+   `tests/integration/test_migrations.py`.
+7. **Alembic revision ids longer than 32 characters fail on Postgres.**
+   `version_num` is `varchar(32)`; `0003_conversations_reviews_traces` was 33
+   characters and failed on real Postgres. Rule: keep revision ids ≤ 32
+   characters; use `0003_conversations` (file name may differ).
+8. **An in-memory fake that upserts by dict key hides a Postgres
+   `UniqueViolation`.** `IngestionService` writes a placeholder snapshot and
+   re-creates the same id at index time; `create_snapshot` must upsert
+   (`ON CONFLICT (id) DO UPDATE`). Enforced by
+   `tests/integration/test_postgres_store.py`.
+9. **Deterministic document ids (`doc_node_<code>`) re-used across dataset
+   versions.** `ON CONFLICT DO NOTHING` left new snapshots with zero documents;
+   `replace_chunks` deletes incoming ids then re-inserts. Enforced by the same
+   test module (add a case there if one is missing — follow-up, do not edit
+   tests from a docs change).
+10. **`websearch_to_tsquery` ANDs terms.** Natural-language queries matched
+    nothing; lexical search must OR the Spanish lexemes (`tsvector_to_array` +
+    `|| ' | '` → `to_tsquery`). See `docs/retrieval.md`.
+11. **Averaging vector similarity over top-k dragged a correct top-1 hit
+    (cosine 0.60) to 0.48 and abstained.** Confidence uses the best candidate's
+    similarity and ordered top-2 agreement. See `docs/classification.md`.
+12. **Factory singletons matter in production.** Without them every request
+    rebuilt `ClassificationService` and the idempotency/scope-classifier caches
+    were useless. Factories in `src/customs_rag/shared/dependencies.py` are
+    process singletons.
+13. **The image build needs `README.md`, `LICENSE` and `NOTICE`.** `uv sync
+    --frozen` builds the project and reads `readme` + `license-files` from
+    `pyproject.toml`; the first `docker compose up --build` failed with
+    `failed to open file /srv/app/README.md`. The Dockerfile now copies them.
+14. **A file that exists in git but not in the image is invisible until a
+    request hits it.** `prompts/` was never COPYed into the image: the API
+    logged `PromptNotFoundError: prompt not found:
+    query_reformulation/v1/system.j2` on every consult (500), and the UI painted
+    that as "API no disponible". The Dockerfile now copies `prompts/`;
+    `tests/test_docker_setup.py` asserts `COPY prompts/ ./prompts/`.
+15. **Compose interpolation reads the host `.env`.** A host
+    `AUTO_INGEST_ON_START=false` shadowed `${AUTO_INGEST_ON_START:-true}` in
+    compose; the compose toggle is now `DOCKER_AUTO_INGEST_ON_START` so a host
+    setting can never disable first-start ingestion by accident.
+16. **An abstained answer was forced red and hid its candidate code.**
+    `confidenceState()` in `ui/app.js` mapped `abstained || band ===
+    'insufficient'` to `low`, so a 65 % abstention (50–74 % yellow band) showed
+    red `CONFIANZA INSUFICIENTE`, and the header showed `—` because `result` is
+    null. Rule: paint bands from the numeric score and show the rank-1
+    candidate with the tag `Candidato principal · sin sugerencia` — now in
+    `ui/answer-view.js`, tested by `tests/ui/js/answer_view.test.mjs`
+    (run through `tests/unit/test_ui_answer_view.py`).
+17. **512 output tokens truncates the reformulation JSON into a silent
+    fallback.** `finish_reason=length` cut the JSON mid-string; the parse
+    failed and `query.source` became `fallback` (no variants, retrieval missed
+    `6109.10.03` for «Camisetas de algodon»). Rule: reformulation uses
+    `max_tokens=min(1024, LLM_MAX_OUTPUT_TOKENS)`; `LiteLLMClient` treats
+    `finish_reason=length` as a failure so the next model is tried. Tests:
+    `test_query_processing.py::test_reformulation_leaves_token_headroom_for_truncation`,
+    `tests/unit/test_litellm_client.py`.
+18. **The fallback model rejects the primary model's parameters.**
+    `gpt-6-luna` raises `UnsupportedParamsError` for `temperature=0` while
+    reasoning is active and `BadRequestError` for `strict: true` schemas that
+    lack `additionalProperties: false` (Pydantic omits it). Rule: per-model
+    kwargs in `LiteLLMClient` — reasoning models get `reasoning_effort="none"`
+    and `strict: false`. Test: `tests/unit/test_litellm_client.py`.
+19. **16 output tokens truncates the scope classifier into a silent refusal.**
+    `ScopeGate._classify` called the classifier with `max_tokens=16` and
+    `timeout=2.0`; the real provider spends 37–93 completion tokens, so both
+    models hit `finish_reason=length`, the gate raised `LLMUnavailableError`
+    internally, degraded to `out_of_scope` for ungrounded queries, and
+    «Mac Book pro» returned 422 `out_of_scope`. Rule: the classifier budget is
+    `SCOPE_GATE_MAX_TOKENS` (256) and `SCOPE_GATE_TIMEOUT_SECONDS` (10.0 s).
+    Tests: `tests/unit/test_scope_gate.py::test_ambiguous_brand_query_is_classified_in_scope_with_a_real_budget`,
+    `test_scope_classifier_budget_comes_from_settings`.
+20. **Same-timestamp messages + random id tie-break puts the assistant first.**
+    `add_exchange` wrote user and assistant with one `created_at`; the read
+    ordered `created_at ASC, id ASC` on random `msg_<uuid>` ids, so the API
+    could return `[assistant, user]` and the UI rendered «Sin respuesta
+    registrada para esta consulta.» for a consult whose answer existed. Rule:
+    read order is `created_at ASC, CASE role WHEN 'user' THEN 0 ELSE 1 END,
+    id ASC` and the assistant is written at `now` + 1 µs. Tests:
+    `tests/integration/test_conversation_ordering.py`. Spec 010.
+21. **A cached `app.js` + fresh `index.html` turns a preference switch into a
+    CSS-only toggle.** `python -m http.server` sends `Last-Modified` without
+    `Cache-Control`, so browsers heuristically cache the ES modules. After spec
+    008 shipped the demo-chip toggle, the browser kept the old `app.js` (no
+    `data-toggle-demo-chips` listener): the switch painted purple through the
+    `:checked` CSS rule, nothing persisted, and `[data-demo-chips]` stayed
+    `hidden`. Reproduced with the pre-008 `app.js` on `127.0.0.1:8599`. Rule:
+    the UI static server is `python -m customs_rag.ui_server`, which sends
+    `Cache-Control: no-store` and drops conditional request headers. Tests:
+    `tests/unit/test_ui_server.py` (header, full-body on `If-Modified-Since`,
+    compose and CI serve commands). Spec 012.
+22. **A RediSearch TAG query with `-` or `:` in the value is a syntax error.** The
+    semantic cache first queried `@bucket:{classify-v1:none}=>[KNN …]`; `-` and
+    `:` are TAG operators, so live Redis Stack answered `Syntax error at offset
+    17 near classify` (`cache_unavailable` on every miss; only exact hits
+    worked). Rule: hash the bucket into a hex tag (`bucket_tag()` in
+    `src/customs_rag/classification/cache.py`) for both `HSET` and `FT.SEARCH`.
+    Test: `tests/unit/test_response_cache.py::test_bucket_tag_is_a_redisearch_safe_token_for_real_buckets`.
+    Spec 018.
+23. **redis-py 8 returns the RediSearch RESP3 dict reply, not the legacy list.**
+    `FT.SEARCH` returned `{total_results, results: [{extra_attributes: {…}}]}`;
+    the list-shaped parser (`[count, key, [field, value, …]]`) returned `None`
+    and semantic hits silently missed. Rule: `_parse_search_reply` handles both
+    shapes. Test: `tests/unit/test_response_cache.py::test_semantic_hit_parses_the_resp3_dict_reply_shape`.
+    Spec 018.
+24. **The reranker downloaded its weights on the first request, not at startup.**
+    `CrossEncoderReranker._get_model()` was lazy, so a fresh `hf_cache` volume made
+    the first classification call pay the ~470 MB download. Rule: when
+    `RERANK_ENABLED` and not `LLM_FAKE`, the API lifespan prefetches in a background
+    thread (`prefetch()`, progress via a tqdm subclass on the `Downloading` bar),
+    state is exposed at `GET /v1/rerank/status` and shown in the Admin Panel card;
+    prefetch failures are logged and the fused order is used. Tests:
+    `tests/integration/test_rerank_status_api.py`, `tests/unit/test_rerank.py`.
+    Spec 027.
 
 ## 8. Open items
 
-**None.** Backend design is closed (all §9 gaps adopted 2026-12-23) and the two
-UI questions were settled 2026-12-24:
+No open design questions. Backend design is closed, the UI questions were
+settled 2026-12-24, and milestones M1–M11 are implemented (specs 001–022,
+branch `final-proj-v1` pushed, PR #1 open against `main`). The two UI choices
+from plan §8 are recorded here for reference:
 
 1. **Production UI stack** — **vanilla ES modules**, no build step.
 2. **Chat persistence** — **server-side Postgres** tables `conversations` +
    `conversation_messages` in the existing `postgres` service, with the chat
    endpoints in `plan.md` §4.15. The mockup's `localStorage` is mockup-only.
 
-M10 can be specced. Start **M1 / spec 001**: repo skeleton, config, docker
-compose, health, Alembic baseline, CI (lint, hermetic pytest, docs link check).
+Next steps: the user runs the live chat-LLM tests via the UI; real
+`docker compose up` is verified (2026-12-25, four healthy services). All items
+previously listed as not implemented (Logfire export, Redis exact + semantic
+cache, reranker default-on, review feedback into the golden set, mutation and
+performance CI jobs, usage ledger and metrics) landed in specs 016–022.
 
 ## 9. Useful facts for verification
 
@@ -303,5 +545,5 @@ compose, health, Alembic baseline, CI (lint, hermetic pytest, docs link check).
 - GIR PDF: `../arancel-mx/data/official-sources.tar.gz` →
   `official-sources/ligie-consolidated.pdf` pages ~848–850.
 - `arancel-mx` license: Apache-2.0.
-- Legacy pytest/CI workflow: `.github/workflows/ci.yml` (lint → hermetic tests
-  with dummy keys → route contract check).
+- Legacy pytest/CI workflow: `.github/workflows/ci.yml` (`lint` → `image` ‖
+  `regression` → `smoke` ‖ `ui-smoke` → `image-verified`; spec 011).

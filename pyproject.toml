@@ -1,0 +1,101 @@
+[project]
+name = "customs-rag"
+version = "0.1.0"
+description = "Mexican customs classification RAG: decision support for human review (HS / LIGIE fraccion / NICO)"
+readme = "README.md"
+requires-python = ">=3.14"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.30",
+    "pydantic-settings>=2.5",
+    "sqlalchemy>=2.0",
+    "alembic>=1.13",
+    "psycopg[binary]>=3.1",
+    "pgvector>=0.3",
+    "redis>=5.0",
+    "structlog>=24.1",
+    "jinja2>=3.1",
+    "duckdb>=1.0",
+    "pypdf>=5.0",
+    "python-docx>=1.1",
+    "openpyxl>=3.1",
+    "python-multipart>=0.0.9",
+    "openai>=1.0",
+    "litellm>=1.83,<2",
+    "tiktoken>=0.7",
+    "logfire[fastapi,httpx]>=6.0.1",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3",
+    "pytest-bdd>=8.0",
+    "httpx>=0.27",
+    "ruff>=0.14",
+    "pyyaml>=6.0",
+    "mutmut==3.8.1",
+]
+ui = [
+    "playwright>=1.49",
+]
+# Optional cross-encoder reranker (spec 026). Lazy-imported by the adapter; the
+# default suite never needs this group. CPU-only torch comes from the PyTorch
+# index below (the PyPI Linux wheel pulls multi-GB CUDA libraries).
+rerank = [
+    "sentence-transformers>=3.0",
+    "torch>=2.0",
+]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[tool.uv.sources]
+torch = { index = "pytorch-cpu" }
+
+[build-system]
+requires = ["uv_build>=0.12.10,<0.13.0"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "customs_rag"
+module-root = "src"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src", "."]
+addopts = "-ra"
+markers = [
+    "postgres: needs a real database via TEST_DATABASE_URL (skipped otherwise)",
+    "smoke: fast hermetic subset run on every CI trigger",
+    "live_llm: calls a real provider; only with RAG_LIVE_LLM=1",
+    "real_data: reads the arancel-mx snapshot on disk; skipped when absent",
+    "ui: Playwright UI tests; needs PLAYWRIGHT_UI=1 and a running server",
+    "performance: bounded performance tests (deterministic fakes; scheduled job)",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py314"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+ignore = ["E501"]
+
+# Mutation scope (spec 021): decision-logic modules only, hermetic test suite.
+[tool.mutmut]
+source_paths = [
+    "src/customs_rag/classification/confidence.py",
+    "src/customs_rag/classification/guardrails.py",
+    "src/customs_rag/classification/scope_gate.py",
+    "src/customs_rag/classification/agent.py",
+    "src/customs_rag/classification/tools.py",
+    "src/customs_rag/retrieval/fusion.py",
+    "src/customs_rag/retrieval/rerank.py",
+    "src/customs_rag/corpus/normalization.py",
+    "src/customs_rag/corpus/chunking.py",
+]
+pytest_add_cli_args_test_selection = ["tests"]

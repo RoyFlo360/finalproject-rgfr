@@ -1,4 +1,4 @@
-# Documentation rules
+﻿# Documentation rules
 
 Documentation is part of the change, not a follow-up. A change is finished only
 when every artifact it invalidated is updated in the same change.
@@ -54,7 +54,7 @@ Plans and reports live at the repository root and are never linked from `docs/`.
 - All prompt text lives in top-level `prompts/<use_case>/<version>/<role>.j2`
   (Jinja2), one file per role (`system.j2`, `user.j2`, `examples.j2`, …).
 - A prompt is **never** built with f-strings, `+`, `%` or `.format()` in Python;
-  code only calls `shared/prompt_loader.py`.
+  code only calls `src/customs_rag/shared/prompt_loader.py`.
 - A behavioural prompt change is a **new version directory** (`v2/`), not an edit
   to a shipped version. The call site passes `version=`, and the response echoes
   `prompt_version`.

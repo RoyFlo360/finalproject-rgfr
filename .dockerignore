@@ -1,0 +1,33 @@
+# Keep host state, secrets and artefacts out of the image build context.
+.env
+.venv/
+.git/
+.gitignore
+.codewhale/
+.idea/
+.overrides/
+.mockups/
+
+# Python caches
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.mutmut_cache/
+
+# Local run artefacts
+var/
+*.log
+.DS_Store
+Thumbs.db
+
+# Not in the image
+tests/
+docs/
+specs/
+rules/
+evals/
+mockups/
+.agents/
+scripts/

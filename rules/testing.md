@@ -67,7 +67,8 @@ All three box levels are required for a new subsystem.
   strategy × format × snapshot mode). Generate the combinations from a documented
   pairwise set, not by hand-picking three cases.
 - **State transition testing** for: ingest run lifecycle
-  (`queued → running → completed | failed | quarantined`), dataset snapshot
+  (`queued → running → completed | failed`; `unchanged` is a terminal no-op),
+  dataset snapshot
   lifecycle (`active → superseded`), API request lifecycle where applicable.
   Cover every valid transition, every invalid transition, and the terminal
   states.
@@ -155,7 +156,8 @@ Tag conventions: `@smoke`, `@regression`, `@ui`, `@contract`, `@security`,
 
 - Scope to decision logic: confidence rubric, fusion, rerank wrapper,
   cleaning routing, guardrail decisions, **domain-scope gate (§4.14 of the
-  plan)**, chunker selection, abstention.
+  plan)**, agent loop stop conditions and tool allow-list (spec 023), chunker
+  selection, abstention.
 - Run with `mutmut` in the Linux container (mutmut does not run natively on
   Windows).
 - Report the **mapped** mutation score and the unmapped count separately.
@@ -179,9 +181,12 @@ Tag conventions: `@smoke`, `@regression`, `@ui`, `@contract`, `@security`,
 
 ## 12. CI
 
-- `lint` (ruff) → `unit+integration` (hermetic) → `contract` → `smoke`
-  (mocked LLM, compose) → `security` → `ui` (Playwright, mocked) → `docs`
-  (link/structure checks).
+- `.github/workflows/ci.yml`: `lint` (ruff) gates everything; then `image`
+  (Docker build + push to GHCR, immutable `:sha-<commit>` tag) and `regression`
+  (hermetic `pytest -q`, no LLM) run in parallel; then `smoke` (mocked-LLM smoke
+  subset, docs links, route contract) and `ui-smoke` (headless Chromium `@ui`)
+  run in parallel; `image-verified` promotes the image only when all four passed.
+  `tests/test_ci_workflow.py` pins the graph; see `docs/operations.md`.
 - Heavy or paid jobs — mutation, performance, live LLM, evals — are scheduled
   or manually dispatched, never on every push.
 - Real keys are never in the repo or CI logs; only dummy syntactically valid

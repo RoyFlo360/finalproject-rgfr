@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="es" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PACA — Product Analysis & Classification Agent</title>
+<script>
+  // Apply the saved theme before paint so the page does not flash light mode.
+  (function () {
+    try {
+      var raw = window.localStorage.getItem('customsRagUi.v1');
+      var prefs = raw ? JSON.parse(raw) : null;
+      if (prefs && prefs.theme === 'dark') document.documentElement.setAttribute('data-theme', 'dark');
+    } catch (error) { /* localStorage unavailable */ }
+  })();
+</script>
+<link rel="icon" href="./paca-favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="./app.css">
+</head>
+<body>
+<div class="topbar">
+  <div class="topbar-inner">
+    <div class="topbar-row">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <img src="./paca-emblem.svg" alt="" width="46" height="25">
+        </div>
+        <div>
+          <div class="brand-title">PACA</div>
+          <div class="brand-sub">Product Analysis &amp; Classification Agent · apoyo a la revisión humana · LIGIE 2022</div>
+        </div>
+      </div>
+      <div class="topbar-right">
+        <div class="header-status">
+          <span class="pill ok" data-api-pill>API v1 en línea</span>
+          <span class="pill" data-dataset-pill>dataset —</span>
+        </div>
+        <button class="theme-btn" type="button" data-theme-toggle aria-pressed="false" aria-label="Cambiar entre modo claro y oscuro">
+          <span class="icon" aria-hidden="true">☾</span><span>Modo oscuro</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="tabs" role="tablist" aria-label="Secciones principales">
+      <button class="tab is-active" data-tab="helper" id="tab-helper" role="tab" aria-selected="true" aria-controls="panel-helper">
+        <span class="tab-num" aria-hidden="true">✦</span>Customs Helper
+      </button>
+      <button class="tab" data-tab="admin" id="tab-admin" role="tab" aria-selected="false" aria-controls="panel-admin">
+        <span class="tab-num" aria-hidden="true">✦</span>Admin Panel
+      </button>
+    </div>
+  </div>
+</div>
+
+<main>
+  <!-- ============ CUSTOMS HELPER ============ -->
+  <section class="panel" id="panel-helper" data-panel="helper" role="tabpanel" aria-labelledby="tab-helper">
+    <h2 class="section-title">Customs Helper</h2>
+    <p class="section-sub">Pregunta en lenguaje natural; revisa la confianza, la evidencia y decide tú.</p>
+
+    <div class="helper-layout" data-helper-layout>
+      <!-- Chats sidebar -->
+      <aside class="chats-pane" aria-label="Historial de chats de la semana">
+        <div class="chats-head">
+          <h3>Chats</h3>
+          <span>últimos 7 días</span>
+        </div>
+        <nav class="chats-list" data-chats-list aria-label="Conversaciones"></nav>
+      </aside>
+
+      <!-- Chat -->
+      <div class="chat-pane">
+        <div class="chat-head">
+          <div class="chat-title-row">
+            <span class="chat-title">Conversación</span>
+            <span class="chat-date" data-chat-date title="Fecha y hora de creación del chat">—</span>
+            <button class="btn primary new-chat" type="button" data-new-chat>+ Nuevo chat</button>
+          </div>
+          <div class="chat-tools">
+            <div class="demo-chips" data-demo-chips hidden>
+              <span>Probar ejemplo:</span>
+              <button class="chip" type="button" data-demo-band="high" title="Consulta de ejemplo: rellena el campo para enviarla a la API real">Alta 84 %</button>
+              <button class="chip" type="button" data-demo-band="mid" title="Consulta de ejemplo: rellena el campo para enviarla a la API real">Media 62 %</button>
+              <button class="chip" type="button" data-demo-band="low" title="Consulta de ejemplo: rellena el campo para enviarla a la API real">Baja 38 %</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="chat-thread" data-chat-thread aria-live="polite" aria-label="Hilo de conversación"></div>
+
+        <form class="composer" data-chat-form autocomplete="off" novalidate>
+          <input data-chat-input type="text" placeholder="Describe la mercancía que quieres clasificar…" minlength="10" maxlength="2000" aria-label="Consulta" aria-describedby="chat-inline-error">
+          <button class="btn primary" type="submit">Consultar</button>
+        </form>
+        <p class="inline-error" id="chat-inline-error" data-chat-error role="alert" hidden></p>
+      </div>
+
+      <!-- Costs -->
+      <aside class="cost-pane" data-cost-pane aria-label="Costos y consumo">
+        <h3>Costos de la sesión</h3>
+        <div class="cost-total" data-cost-cost>$0.0000</div>
+        <div class="cost-sub">USD acumulados en este chat</div>
+        <div class="cost-row"><span>Tokens entrada</span><strong data-cost-tokens-in>0</strong></div>
+        <div class="cost-row"><span>Tokens salida</span><strong data-cost-tokens-out>0</strong></div>
+        <div class="cost-row"><span>Tokens totales</span><strong data-cost-total-tokens>0</strong></div>
+        <div class="cost-row"><span>Consultas</span><strong data-cost-calls>0</strong></div>
+        <p class="cost-note">Se puede ocultar o volver a mostrar desde el Admin Panel. deepseek-flash primario, gpt-6-luna de respaldo · caché exacta y semántica en Redis.</p>
+      </aside>
+    </div>
+  </section>
+
+  <!-- ============ ADMIN PANEL ============ -->
+  <section class="panel" id="panel-admin" data-panel="admin" role="tabpanel" aria-labelledby="tab-admin" hidden>
+    <h2 class="section-title">Admin Panel</h2>
+    <p class="section-sub">Gestiona el snapshot activo, carga archivos y lanza la ingesta.</p>
+
+    <div class="admin-grid">
+      <div class="card snapshot-card">
+        <h3>Snapshot activo</h3>
+        <p class="hint">Versión del arancel indexada en el corpus.</p>
+        <div data-snapshot-body>
+          <p class="snapshot-empty">Cargando snapshot…</p>
+        </div>
+      </div>
+
+      <div class="card upload-card">
+        <h3>Cargar snapshot o documentos</h3>
+        <p class="hint">DuckDB, CSV, PDF, HTML, DOCX, JSON o TXT · máximo 200 MB por archivo.</p>
+
+        <div class="dropzone" data-dropzone tabindex="0" role="button" aria-label="Zona para arrastrar archivos">
+          <span class="dz-icon" aria-hidden="true">☁</span>
+          <p>Arrastra tus archivos aquí o elígelos desde tu equipo</p>
+          <div class="dropzone-actions">
+            <button class="btn" type="button" data-browse-btn>Elegir archivo</button>
+          </div>
+          <input type="file" data-file-input hidden multiple accept=".duckdb,.csv,.pdf,.html,.htm,.docx,.json,.txt">
+        </div>
+
+        <ul class="file-list" data-file-list aria-label="Archivos seleccionados"></ul>
+
+        <fieldset class="mode-picker">
+          <legend>Modo de ingesta</legend>
+          <label class="mode-option"><input type="radio" name="ingest-mode" value="replace" checked> Reemplazar snapshot <small>(nueva versión)</small></label>
+          <label class="mode-option"><input type="radio" name="ingest-mode" value="append"> Añadir documentos <small>(conserva el snapshot)</small></label>
+        </fieldset>
+
+        <div class="ingest-actions">
+          <button class="btn primary" type="button" data-ingest-btn disabled>Iniciar ingesta</button>
+          <span class="ingest-status" data-ingest-status data-state="idle" role="status">Sin ejecución</span>
+        </div>
+
+        <div class="progress" aria-hidden="true"><span data-progress></span></div>
+
+        <ul class="stages" aria-label="Etapas del pipeline">
+          <li data-stage="extract"><span class="stage-num">1</span><span class="stage-name">extract</span></li>
+          <li data-stage="clean"><span class="stage-num">2</span><span class="stage-name">clean</span></li>
+          <li data-stage="normalize"><span class="stage-num">3</span><span class="stage-name">normalize</span></li>
+          <li data-stage="validate"><span class="stage-num">4</span><span class="stage-name">validate</span></li>
+          <li data-stage="reconcile"><span class="stage-num">5</span><span class="stage-name">reconcile</span></li>
+          <li data-stage="chunk"><span class="stage-num">6</span><span class="stage-name">chunk</span></li>
+          <li data-stage="embed"><span class="stage-num">7</span><span class="stage-name">embed</span></li>
+          <li data-stage="index"><span class="stage-num">8</span><span class="stage-name">index</span></li>
+        </ul>
+
+        <div class="report" data-report hidden>
+          <h4>Reporte de la ingesta</h4>
+          <div class="report-grid">
+            <div><span>Filas</span><strong data-report-rows>0</strong></div>
+            <div><span>Chunks</span><strong data-report-chunks>0</strong></div>
+            <div><span>Cuarentena</span><strong data-report-quarantined>0</strong></div>
+            <div><span>Duración</span><strong data-report-duration>0</strong></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card prefs-card">
+        <div class="prefs-head">
+          <h3>Preferencias de la interfaz</h3>
+          <p class="hint">Se aplican al instante y se recuerdan en este navegador.</p>
+        </div>
+        <div class="pref-option">
+          <div class="pref-row">
+            <div>
+              <strong>Mostrar «Costos de la sesión» en Customs Helper</strong>
+              <small>Actívalo para ver el panel de costo y tokens del chat; desactívalo para ocultarlo y ganar espacio para la conversación.</small>
+            </div>
+            <label class="switch" aria-label="Mostrar Costos de la sesión">
+              <input type="checkbox" data-toggle-costs checked>
+              <span class="switch-track" aria-hidden="true"></span>
+            </label>
+          </div>
+        </div>
+        <div class="pref-option">
+          <div class="pref-row">
+            <div>
+              <strong>Mostrar «Probar ejemplo» en Customs Helper</strong>
+              <small>Actívalo para mostrar los ejemplos de prueba (Alta 84 %, Media 62 %, Baja 38 %) sobre el chat; desactívalo para ocultarlos.</small>
+            </div>
+            <label class="switch" aria-label="Mostrar Probar ejemplo">
+              <input type="checkbox" data-toggle-demo-chips>
+              <span class="switch-track" aria-hidden="true"></span>
+            </label>
+          </div>
+        </div>
+      </div>
+
+      <div class="card rerank-card">
+        <h3>Reranker (cross-encoder)</h3>
+        <p class="hint">El modelo de reordenamiento se descarga al iniciar la API.</p>
+        <div data-rerank-body>
+          <p class="snapshot-empty">Cargando estado…</p>
+        </div>
+      </div>
+
+      <div class="card runs-card">
+        <h3>Historial de ingestas</h3>
+        <p class="hint">Cada ejecución conserva su snapshot y reporte.</p>
+        <div class="runs-table-wrap">
+          <table class="runs">
+            <thead>
+              <tr><th>Run</th><th>Modo</th><th>Estado</th><th>Filas</th><th>Chunks</th><th>Fecha</th></tr>
+            </thead>
+            <tbody data-runs-body>
+              <tr><td colspan="6">Cargando historial…</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script type="module" src="./app.js"></script>
+</body>
+</html>

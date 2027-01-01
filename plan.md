@@ -1,8 +1,9 @@
-# Plan — Customs Classification RAG (Mexico)
+# Plan — PACA — Product Analysis & Classification Agent (Customs Classification RAG, Mexico)
 
-Status: **approved** — all design questions closed, all §9 gaps adopted (2026-12-23); implementation starts at M1 / spec 001. (No application code written yet.)
+Status: **approved** — all design questions closed, all §9 gaps adopted (2026-12-23). Implementation: M1–M11 implemented (specs 001–022; see `AGENTS.md`).
 2026-12-24: UI replaced by a JS web client with CORS; final mockup selected (`mockups/05-estacion-v2.html`); domain-scope gate added (§4.14); minimum query length lowered to 10 visible characters; production UI stack = vanilla ES modules; chat persistence = Postgres in the existing `postgres` service (§4.15). §8 is closed.
-Last updated: 2026-12-24
+2026-12-29: product named **PACA — Product Analysis & Classification Agent** (spec 013).
+Last updated: 2026-12-29 (implementation status aligned with `AGENTS.md`; plan scope unchanged)
 
 ## 1. Purpose
 
@@ -920,10 +921,11 @@ Decision table (one test per row):
 de tarta de manzana» with no product grounding is refused for free.
 
 **Layer 2 — scope classifier (only for ambiguous rows).** One call to the
-cheap primary model with `prompts/scope_gate/v1/{system,user}.j2`, strict schema
+cheap primary model with `prompts/scope_gate/v2/{system,user}.j2`, strict schema
 `{in_scope: bool, reason_code}` (`product_classification`,
-`rate_question`, `recipe`, `dining_recommendation`, `chitchat`,
-`other_domain`), output ≤ 16 tokens, temperature 0, 2 s timeout, at most one
+`rate_question`, `prompt_injection`, `recipe`, `dining_recommendation`,
+`chitchat`, `other_domain`), output bounded by `SCOPE_GATE_MAX_TOKENS` (default 256),
+temperature 0, timeout `SCOPE_GATE_TIMEOUT_SECONDS` (default 10.0 s), at most one
 retry on transport error (never on a 4xx or validation error), result cached by
 `sha256(normalized_query + prompt_version)`, cost booked to the usage ledger
 under event `scope_gate`. No retrieval or embedder call happens before a
@@ -1285,3 +1287,7 @@ an explicit non-goal in the owning milestone.
 ### 9.10 Reranker default
 - **Decision 2026-12-23**: `cross-encoder/mmarco-mMiniLMv2-L12-H384-v1` (legacy
   default), lazy-loaded, disabled by a settings flag, fake in the default suite.
+- **Implemented 2026-12-29 (spec 019)**: `RERANK_ENABLED` default is now `true`;
+  the cross-encoder stays a lazy optional import, and a missing
+  `sentence_transformers` degrades to `NoopReranker` with a `reranker_unavailable`
+  warning.
