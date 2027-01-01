@@ -50,3 +50,8 @@ a changed contract is a new spec that supersedes the old one.
 | [020](020-review-feedback-golden-set.md) | Review decisions feed the golden set (request context + exporter) | Implemented |
 | [021](021-quality-ci-workflows.md) | Scheduled quality workflows: performance and mutation jobs | Implemented |
 | [022](022-usage-ledger-and-metrics.md) | Usage ledger and metrics endpoint | Implemented |
+| [023](023-bounded-agent-tools.md) | Bounded, feature-flagged classification agent with read-only tools | Implemented |
+| [024](024-agent-trace-audit-and-answer-coercion.md) | Agent answer coercion, repair turn, and trace INPUT/TOOLS sections | Implemented |
+| [025](025-abstained-card-chosen-candidate.md) | Abstained card shows the chosen candidate, not the retrieval rank-1 | Implemented |
+| [026](026-reranker-activation.md) | Reranker activation: CPU-torch dependency group, image wiring, sigmoid calibration | Implemented |
+| [027](027-reranker-startup-prefetch.md) | Reranker startup prefetch and download status in the UI | Implemented |

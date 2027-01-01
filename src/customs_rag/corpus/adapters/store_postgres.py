@@ -100,6 +100,16 @@ def _run_dict(row: Any) -> dict[str, Any]:
     }
 
 
+def _chunk_row(row: Any) -> dict[str, Any]:
+    return {
+        "chunk_id": row["chunk_id"],
+        "document_id": row["document_id"],
+        "text": row["text"] or "",
+        "token_count": int(row["token_count"] or 0),
+        "metadata": _as_dict(row["metadata"]),
+    }
+
+
 class PostgresChunkStore:
     """Corpus persistence in Postgres (pgvector + Spanish FTS generated column)."""
 
@@ -476,6 +486,48 @@ class PostgresChunkStore:
             "token_count": int(row["token_count"] or 0),
             "metadata": _as_dict(row["metadata"]),
         }
+
+    def nom_chunks_for_code(self, code: str, limit: int = 10) -> list[dict[str, Any]]:
+        """NOM requirement chunks for a fraction8/code in the active snapshot."""
+        with self.engine.begin() as conn:
+            rows = (
+                conn.execute(
+                    text(
+                        "SELECT c.id AS chunk_id, c.document_id, c.text, c.token_count, "
+                        "c.metadata FROM chunks c JOIN documents d ON d.id = c.document_id "
+                        "WHERE d.snapshot_id = "
+                        "(SELECT id FROM dataset_snapshots WHERE state = 'active' LIMIT 1) "
+                        "AND c.metadata->>'kind' = 'nom_requirement' "
+                        "AND (c.metadata->>'code' = :code OR c.metadata->>'fraction8' = :code) "
+                        "ORDER BY c.id ASC LIMIT :limit"
+                    ),
+                    {"code": code, "limit": int(limit)},
+                )
+                .mappings()
+                .all()
+            )
+        return [_chunk_row(row) for row in rows]
+
+    def national_note_chunks(self, chapter: str, limit: int = 10) -> list[dict[str, Any]]:
+        """National-note chunks for a chapter in the active snapshot."""
+        with self.engine.begin() as conn:
+            rows = (
+                conn.execute(
+                    text(
+                        "SELECT c.id AS chunk_id, c.document_id, c.text, c.token_count, "
+                        "c.metadata FROM chunks c JOIN documents d ON d.id = c.document_id "
+                        "WHERE d.snapshot_id = "
+                        "(SELECT id FROM dataset_snapshots WHERE state = 'active' LIMIT 1) "
+                        "AND c.metadata->>'kind' = 'national_note' "
+                        "AND c.metadata->>'chapter' = :chapter "
+                        "ORDER BY c.id ASC LIMIT :limit"
+                    ),
+                    {"chapter": chapter, "limit": int(limit)},
+                )
+                .mappings()
+                .all()
+            )
+        return [_chunk_row(row) for row in rows]
 
     def active_snapshot_summary(self) -> SnapshotSummary | None:
         active = self.active_snapshot()

@@ -27,6 +27,7 @@ DOCUMENTED_ROUTES: tuple[tuple[str, str], ...] = (
     ("post", "/v1/reviews/{request_id}"),
     ("get", "/v1/usage"),
     ("get", "/v1/metrics"),
+    ("get", "/v1/rerank/status"),
 )
 
 VALIDATED_BODY_ROUTES: tuple[tuple[str, str], ...] = (

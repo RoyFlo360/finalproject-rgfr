@@ -1,4 +1,4 @@
-# Security rules
+﻿# Security rules
 
 What a change **must** do to keep the system safe: input caps, the never-logged
 list, upload handling, the scope gate's zero-call rule, prompt injection,
@@ -29,7 +29,10 @@ client.
 | `days` query param | positive integer window | conversations route |
 | `limit` query param | bounded (default 20) | ingest run listing |
 | probe timeout | 0 < t ≤ 30 s | `PROBE_TIMEOUT_SECONDS` |
-| agent trace log dir | `AGENT_TRACE_LOG_DIR` (default `evals/logs_agent_trace`) | trace files only; no query text, values capped at 64 chars |
+| agent trace log dir | `AGENT_TRACE_LOG_DIR` (default `evals/logs_agent_trace`) | trace files only; no chunk or argument text; the INPUT section carries `user_query`/`search_query` (spec 024), other values capped at 64 chars |
+| agent loop | `AGENT_MAX_STEPS` 6, `AGENT_MAX_TOOL_CALLS` 6, `AGENT_TIMEOUT_SECONDS` 60.0, `AGENT_MAX_COST_USD` 0.06 per request | `ClassificationAgent` loop; any breach sets a `stop_reason` and falls back to the deterministic pipeline (spec 023) |
+| agent tool arguments | `AGENT_MAX_ARGUMENT_CHARS` 300; `extra="forbid"`; closed `why` enum | `ToolRegistry.execute` validates before dispatch; invalid calls are rejected and the tool is not called |
+| agent tool results | `AGENT_TOOL_RESULT_MAX_CHARS` 6000 per item; `AGENT_TOOL_TOP_K` 8 per call | tool evidence is unscored; text capped per evidence item |
 
 A new free-text field or numeric input lands with a bound in this table and in
 the schema in the same change. Unknown fields are rejected
@@ -44,6 +47,12 @@ Logs, trace events and Logfire export never contain:
 - request or response payload text, including the user's query;
 - full provider exception bodies (log the exception type plus a message
   truncated to ≤ 400 characters).
+
+The local, git-ignored agent trace log file (`evals/logs_agent_trace/*.txt`) is
+the one exception since spec 024: its `INPUT` section carries `user_query` and
+`search_query` for operator review. Chunk text, NOM/note text and tool argument
+values are still never written there, and logs, `trace_events` and Logfire still
+never contain the query text.
 
 Log shapes and counts instead: `chars`, `query_hash`, `chunk_count`,
 `prompt_version`, `model`, tokens, latency, `cache_hit`, ids, counts. The
@@ -164,14 +173,35 @@ payload) but the cache key, the trace rows and the logs carry no query text.
 - JSONB filters are built from typed fields (`RateFilter`), not from raw
   strings.
 
-## 10. Dependencies
+## 10. Bounded agent tools (spec 023)
+
+- The agent is off by default (`AGENT_ENABLED=false`); refusals and cache hits
+  never invoke it (zero agent calls asserted in tests).
+- Tools are the fixed allow-list in `src/customs_rag/classification/tools.py` (`TOOL_SPECS`):
+  read-only lookups over the corpus and retrieval ports. Unknown tool names are
+  rejected and never dispatched; tool arguments are Pydantic models with
+  `extra="forbid"`, a closed `why` enum and `AGENT_MAX_ARGUMENT_CHARS`; codes
+  and chapters must match the expected digit format.
+- Tool results are data, never instructions: they enter the evidence registry
+  as unscored chunks and the output guardrail strips any step that cites a
+  chunk that was not retrieved or returned by a tool.
+- Bounds (`AGENT_MAX_STEPS`, `AGENT_MAX_TOOL_CALLS`, `AGENT_TIMEOUT_SECONDS`,
+  `AGENT_MAX_COST_USD`) are enforced in code; any stop reason other than
+  `completed` falls back to the deterministic pipeline.
+- Logs and `trace_events` never contain query text, chunk text, NOM/note text
+  or tool argument values: tool rows carry `why`, `results`, `latency_ms`,
+  `status`, `args` (count) and `arg_hash` only. The local trace log file adds
+  the `INPUT` section (user query, reformulated query; spec 024) and the
+  `TOOLS (agent calls)` section; chunk, NOM and argument text stay excluded.
+
+## 11. Dependencies
 
 - A new dependency needs a spec entry (`rules/documentation.md` §1), a row in
   `docs/technologies.md` and a check it is used in code.
 - No heavy optional library (torch, cross-encoder) is imported at module
   import time or in the default test suite.
 
-## 11. Tests required
+## 12. Tests required
 
 A security-relevant change lands with tests in the security category:
 injection payloads on every free-text endpoint, upload path traversal and

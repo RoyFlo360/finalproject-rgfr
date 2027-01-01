@@ -24,6 +24,8 @@ MUTMUT_SOURCE_PATHS = (
     "src/customs_rag/classification/confidence.py",
     "src/customs_rag/classification/guardrails.py",
     "src/customs_rag/classification/scope_gate.py",
+    "src/customs_rag/classification/agent.py",
+    "src/customs_rag/classification/tools.py",
     "src/customs_rag/retrieval/fusion.py",
     "src/customs_rag/retrieval/rerank.py",
     "src/customs_rag/corpus/normalization.py",

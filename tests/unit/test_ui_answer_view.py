@@ -16,9 +16,12 @@ NODE = shutil.which("node")
 
 
 @pytest.mark.skipif(NODE is None, reason="node is not installed on PATH")
-def test_answer_view_presentation_helpers() -> None:
+@pytest.mark.parametrize(
+    "name", ["answer_view.test.mjs", "rerank_view.test.mjs"]
+)
+def test_presentation_helpers(name: str) -> None:
     proc = subprocess.run(  # noqa: S603 - fixed argv, no shell
-        [NODE, "--test", str(REPO_ROOT / "tests" / "ui" / "js" / "answer_view.test.mjs")],
+        [NODE, "--test", str(REPO_ROOT / "tests" / "ui" / "js" / name)],
         cwd=REPO_ROOT,
         capture_output=True,
         text=True,
@@ -29,7 +32,7 @@ def test_answer_view_presentation_helpers() -> None:
 
 
 @pytest.mark.skipif(NODE is None, reason="node is not installed on PATH")
-@pytest.mark.parametrize("name", ["app.js", "api.js", "answer-view.js"])
+@pytest.mark.parametrize("name", ["app.js", "api.js", "answer-view.js", "rerank-view.js"])
 def test_ui_modules_parse(name: str) -> None:
     proc = subprocess.run(  # noqa: S603 - fixed argv, no shell
         [NODE, "--check", str(REPO_ROOT / "ui" / name)],

@@ -47,6 +47,19 @@ _MAX_VALUE_CHARS = 64
 _MAX_LINE_CHARS = 240
 _MAX_NAME_ATTEMPTS = 1000
 
+_WHY_LABELS = {
+    "search": "locate candidates",
+    "compare_candidates": "compare retrieved candidates",
+    "lookup_rates": "look up IGI/IGE rates",
+    "lookup_nom": "look up NOM requirements",
+    "lookup_notes": "look up national notes",
+    "lookup_path": "look up hierarchy path",
+    "lookup_chunk": "fetch one chunk",
+    "invalid": "invalid arguments",
+}
+
+_INPUT_KEYS = ("user_query", "search_query", "query_variants")
+
 _LEVELS_BY_OUTCOME = {
     "answered": "info",
     "abstained": "warning",
@@ -146,10 +159,17 @@ def render_trace(
         f"  trace_id    : {trace_id}",
         f"  level       : {level}",
         f"  outcome     : {outcome} (HTTP {status_code})",
-        "",
-        "AUDIT TRAIL (system calls)",
-        _RULE,
     ]
+    result_details = dict(details or {})
+    input_lines: list[str] = []
+    for key in _INPUT_KEYS:
+        value = result_details.pop(key, None)
+        if value is not None and value != "":
+            text = str(value).replace("\r", " ").replace("\n", " ")
+            input_lines.append(f"  {key:<13} : {text}")
+    if input_lines:
+        lines += ["", "INPUT", _RULE, *input_lines]
+    lines += ["", "AUDIT TRAIL (system calls)", _RULE]
     if events:
         for event in events:
             fields = " ".join(
@@ -160,14 +180,44 @@ def render_trace(
     else:
         lines.append("  (no stage calls recorded)")
     lines.append("")
-    if details:
+    tool_events = [event for event in events if event.stage.startswith("tool:")]
+    if tool_events:
+        lines += ["TOOLS (agent calls)", _RULE]
+        for index, event in enumerate(tool_events, start=1):
+            name = event.stage.split(":", 1)[1]
+            why = str(event.data.get("why") or "-")
+            phrase = _WHY_LABELS.get(why, "invalid arguments")
+            line = (
+                f"  {index}. {name:<20} why={why} ({phrase}) "
+                f"results={event.data.get('results', '-')} "
+                f"status={event.data.get('status', '-')} "
+                f"latency_ms={event.data.get('latency_ms', '-')}"
+            )
+            lines.append(line[:_MAX_LINE_CHARS])
+        lines.append("")
+    agent_event = next((event for event in events if event.stage == "agent"), None)
+    if result_details:
         lines += ["RESULT", _RULE]
-        for key, value in details.items():
+        result_items = result_details
+        if agent_event is not None:
+            if result_items.get("agent_tools") is None:
+                result_items["agent_tools"] = agent_event.data.get("tool_calls")
+            if result_items.get("agent_stop") is None:
+                result_items["agent_stop"] = agent_event.data.get("stop_reason")
+        for key, value in result_items.items():
             if value is None:
                 continue
             lines.append(f"  {key:<11} : {_value_text(value)}"[:_MAX_LINE_CHARS])
         lines.append("")
     issue_lines = [str(issue) for issue in (issues or [])]
+    if agent_event is not None:
+        stop_reason = agent_event.data.get("stop_reason")
+        if stop_reason and stop_reason != "completed":
+            limit = agent_event.data.get("limit")
+            detail = f"{stop_reason} ({limit})" if limit is not None else str(stop_reason)
+            issue_lines.append(
+                f"agent stopped: {detail} \u2014 fell back to deterministic pipeline"
+            )
     if status_code >= 400 and not issue_lines:
         issue_lines = [f"{outcome} (HTTP {status_code})"]
     if issue_lines:

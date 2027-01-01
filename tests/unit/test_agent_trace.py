@@ -3,7 +3,8 @@
 Covers the sink in ``customs_rag.observability.agent_trace``, the level rules,
 the HTTP middleware that finalizes a file for every ``POST /v1/classify`` and
 ``POST /v1/conversations/{id}/messages`` call (answered, abstained, refused or
-failed), the settings wiring and the never-logged rule (no query text).
+failed), the settings wiring, the never-logged rule for logs/traces and the
+spec 024 INPUT/TOOLS sections (the local trace file carries the query text).
 """
 
 from __future__ import annotations
@@ -273,8 +274,11 @@ def test_each_classify_call_writes_one_timestamped_trace_file(tmp_path: Path) ->
     stamp = files[0].name[len("info-"):-len(".txt")]
     created = datetime.strptime(stamp[:15], "%Y%m%d-%H%M%S").replace(tzinfo=UTC)
     assert before <= created <= datetime.now(UTC) + timedelta(seconds=1)
-    # Never-logged rule: the query text is not in the trace file.
-    assert "leche" not in text.lower() and "descremada" not in text.lower()
+    # Spec 024: the local trace file carries the INPUT section (user query and
+    # reformulated query) for operator review; logs/traces still redact it.
+    assert "INPUT" in text
+    assert "user_query" in text and "leche" in text.lower() and "descremada" in text.lower()
+    assert "search_query" in text
     assert "query_hash=" in text
 
     second = client.post("/v1/classify", json={"query": QUERY})
@@ -408,3 +412,59 @@ def test_compose_mounts_the_trace_log_folder_and_env_example_lists_the_settings(
     env_example = (REPO_ROOT / ".env.example").read_text(encoding="utf-8")
     assert "AGENT_TRACE_LOG_ENABLED=true" in env_example
     assert "AGENT_TRACE_LOG_DIR=evals/logs_agent_trace" in env_example
+
+
+def test_render_trace_adds_input_and_tools_sections(tmp_path: Path) -> None:
+    sink = AgentTraceSink(tmp_path, clock=_clock(FIXED, FIXED))
+    sink.record(
+        "tr_1",
+        "req_1",
+        "tool:get_rates",
+        {
+            "why": "lookup_rates",
+            "results": 1,
+            "latency_ms": 1.25,
+            "status": "ok",
+            "args": 2,
+            "arg_hash": "a" * 64,
+        },
+    )
+    sink.record(
+        "tr_1",
+        "req_1",
+        "agent",
+        {
+            "steps": 2,
+            "tool_calls": 1,
+            "tools": ["get_rates"],
+            "stop_reason": "completed",
+            "tokens_in": 10,
+            "tokens_out": 5,
+            "cost_usd": 0.01,
+        },
+    )
+    path = sink.finish(
+        request_id="req_1",
+        trace_id="tr_1",
+        route="POST /v1/classify",
+        status_code=200,
+        outcome="answered",
+        details={
+            "status": "answered",
+            "confidence": 0.9,
+            "user_query": "agua mineral sin gas",
+            "search_query": "agua mineral embotellada sin gas",
+            "query_variants": 3,
+        },
+    )
+    assert path is not None
+    text = path.read_text(encoding="utf-8")
+    assert "INPUT" in text
+    assert "user_query" in text and "agua mineral sin gas" in text
+    assert "search_query" in text and "agua mineral embotellada sin gas" in text
+    assert "TOOLS (agent calls)" in text
+    assert "1. get_rates" in text
+    assert "why=lookup_rates (look up IGI/IGE rates)" in text
+    assert "results=1 status=ok" in text
+    assert "confidence  : 0.9" in text
+    assert "user_query" not in text.split("RESULT", 1)[1]

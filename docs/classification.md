@@ -1,4 +1,4 @@
-# Classification
+﻿# Classification
 
 The classification subsystem turns a natural-language product description into
 the answer contract of plan §4.11: a scope verdict, a reformulation, ranked
@@ -228,6 +228,64 @@ to the cleaned text (`source="fallback"`), which under-retrieved product
 queries. The classification call keeps `LLM_MAX_OUTPUT_TOKENS` (default 3000
 since spec 008; the reformulation cap stays 1024).
 
+## Bounded agent (spec 023, `AGENT_ENABLED`)
+
+Off by default (`AGENT_ENABLED=false`) and additive: the deterministic pipeline is
+unchanged when it is off. When enabled, after the scope gate, the response
+cache, the reformulation and the initial retrieval (and only when candidates
+exist), `ClassificationService` runs `ClassificationAgent`
+(`src/customs_rag/classification/agent.py`) instead of the single generation
+call. The agent is a hard-bounded tool loop over the `ToolCapableLLMClient`
+port (`ports.py`; the real adapter is `LiteLLMClient.call_with_tools` in
+`llm_adapters.py`) with the `agent/v2` prompts (`prompts/agent/v2/`: `system`, `user`,
+`repair`; `prompts/agent/v1/` stays as history).
+
+- **Tools** (`src/customs_rag/classification/tools.py`, `ToolRegistry`): the
+  fixed allow-list `search_corpus`, `get_chunk`, `get_hierarchy_path`,
+  `get_rates`, `get_nom_requirements`, `get_national_notes`. Every argument
+  model is Pydantic with `extra="forbid"` and a required closed-enum `why`
+  (`search`, `compare_candidates`, `lookup_rates`, `lookup_nom`, `lookup_notes`,
+  `lookup_path`, `lookup_chunk`). Unknown tools, unknown `why` codes, extra
+  fields, oversized strings (`AGENT_MAX_ARGUMENT_CHARS`) and bad code formats
+  are rejected and the tool is not called; a tool failure is an error result,
+  never an exception.
+- **Evidence**: tool results are unscored `ScoredChunk` items (text capped per
+  item by `AGENT_TOOL_RESULT_MAX_CHARS`, at most `AGENT_TOOL_TOP_K` per call)
+  and are merged into the request's evidence registry with the retrieved
+  candidates. `apply_output_guardrails` validates every step against that
+  registry, so only retrieved or tool-returned chunks can be cited.
+- **Bounds** (`Settings`, validated): `AGENT_MAX_STEPS` (6), `AGENT_MAX_TOOL_CALLS`
+  (6), `AGENT_TIMEOUT_SECONDS` (60.0), `AGENT_MAX_COST_USD` (0.06, per request,
+  summed across the loop's turns), `AGENT_STEP_MAX_TOKENS` (3000). Exceeding a
+  bound, a provider failure or invalid output sets a `stop_reason`
+  (`max_steps`, `max_tool_calls`, `timeout`, `cost_cap`, `llm_unavailable`,
+  `invalid_output`) and the service falls back to the deterministic generation.
+- **Confidence**: the rubric is unchanged. `retrieval_similarity` and
+  `rerank_score` come only from the scored retrieval candidates; tool evidence
+  is unscored and counts only toward `evidence_coverage`; `ABSTENTION_THRESHOLD`
+  still applies.
+- **Final answer (spec 024)**: `_coerce_grounded_answer` accepts tolerant model
+  JSON (string or object `missing_evidence`, string `evidence_chunk_ids`, a
+  missing `step` number) and requires a non-empty `chosen_chunk_id`. An
+  invalid final answer gets one bounded repair turn (`prompts/agent/v2/repair.j2`,
+  consuming a step); if it is still invalid the stop reason is `invalid_output`
+  and the deterministic generation runs.
+- **Trace**: one `tool:<name>` `trace_events` row per call
+  (`why`, `results`, `latency_ms`, `status`, `args`, `arg_hash` — never argument
+  text) and one `agent` row (`steps`, `tool_calls`, `tools`, `stop_reason`,
+  `tokens_in`, `tokens_out`, `cost_usd`, `limit` on a non-`completed` stop);
+  `stages_ms` gains `agent`. The agent trace log file
+  (`evals/logs_agent_trace/`) gets an `INPUT` section (`user_query`,
+  `search_query`, `query_variants`), the matching AUDIT TRAIL lines, a
+  `TOOLS (agent calls)` section with each tool's `why` code and phrase, `RESULT`
+  gains `agent_tools` / `agent_stop`, and a non-`completed` stop adds the
+  `ISSUES` line `agent stopped: <reason> (<limit>) — fell back to deterministic
+  pipeline`. The local trace file carries the query text in `INPUT` (spec
+  024); chunk text, NOM/note text and argument values are never written, and
+  logs, `trace_events` and Logfire still never contain the query text.
+- **Ledger**: the agent loop's aggregated tokens and cost are one
+  `classification` usage-ledger booking (no new event).
+
 ## Guardrails
 
 | Guard | Rule | Effect |
@@ -282,17 +340,18 @@ while the UI (`ui/answer-view.js`) colors the pill and card border by the
 **numeric score** (≥ 75 % green, 50–74 % yellow, < 50 % red + blinking ⚠). A
 65 % abstention is therefore yellow, not forced red; the abstained note and
 dashed border mark it as an abstention. An abstained card has no `result`, so
-the header shows the **rank-1 candidate code** with the tag «Candidato
-principal · sin sugerencia» and the candidate's description, and the collapsed
-row reads `Abstención · <code>`. When no candidate exists the header shows `—`
-with the abstention message.
+the header shows the **chosen candidate code** (`chosen_candidate`, the chunk
+the generator chose; spec 025) when present, otherwise the rank-1 candidate
+code, with the tag «Candidato principal · sin sugerencia» and the candidate's
+description, and the collapsed row reads `Abstención · <code>`. When no
+candidate exists the header shows `—` with the abstention message.
 
 ## Abstention and answer statuses
 
 | Status | When | Shape |
 | --- | --- | --- |
 | `answered` | result found and `score >= ABSTENTION_THRESHOLD` (0.70) | `abstained=false`, `result` populated |
-| `abstained` | score below threshold, or no chosen chunk | `abstained=true`, `result=null`, `confidence.band="insufficient"`, `missing_evidence` populated, `candidates` kept |
+| `abstained` | score below threshold, or no chosen chunk | `abstained=true`, `result=null`, `confidence.band="insufficient"`, `missing_evidence` populated, `candidates` kept, `chosen_candidate` populated when a chunk was chosen (spec 025) |
 | `no_evidence` | retrieval returned no chunks | `abstained=true`, `result=null`, `candidates=[]`, `missing_evidence` with retry guidance |
 
 ## Result and rates
@@ -349,7 +408,10 @@ decisions are persisted in `review_decisions` through
 ## Never-logged list
 
 The query text is never logged. Logs, trace events and Logfire receive
-`chars`, `query_hash`, counts, model, tokens and latency only. Also never
+`chars`, `query_hash`, counts, model, tokens and latency only (the local,
+git-ignored agent trace log file is the one exception since spec 024: its
+`INPUT` section carries `user_query` and `search_query` for operator review).
+Also never
 logged: API keys/tokens/headers, rendered prompts or template text,
 request/response payload text, and full provider exception bodies (type plus
 message truncated to ≤ 400 characters). `conversation_messages.query_text` is
@@ -370,7 +432,7 @@ idempotency cache, the response cache and the scope-classifier cache persist
 across requests.
 
 Original verification is in `specs/004-classification-api.md`; current suite
-baseline is in `rules/qa.md` (765 hermetic passed, 9 skipped).
+baseline is in `rules/qa.md` (856 hermetic passed, 9 skipped).
 
 ## Review feedback
 

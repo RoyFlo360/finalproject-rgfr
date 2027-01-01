@@ -154,6 +154,42 @@ def _citations_by_chunk(citations: list[Citation]) -> dict[str, str]:
     return {citation.chunk_id: citation.citation_id for citation in citations}
 
 
+def _chosen_candidate(
+    chosen: ScoredChunk | None, candidates: list[Candidate]
+) -> Candidate | None:
+    """The ranked Candidate for the chosen chunk, or one built from its metadata (spec 025)."""
+    if chosen is None:
+        return None
+    for candidate in candidates:
+        if candidate.chunk_id == chosen.chunk_id:
+            return candidate
+    meta = chosen.metadata or {}
+    return Candidate(
+        rank=0,
+        code=meta.get("code"),
+        formatted_code=meta.get("formatted_code"),
+        chunk_id=chosen.chunk_id,
+        score=round(float(chosen.score), 4),
+        rerank_score=(
+            round(float(chosen.rerank_score), 4) if chosen.rerank_score is not None else None
+        ),
+        reason=meta.get("description") or None,
+    )
+
+
+def _merge_evidence(
+    retrieved: list[ScoredChunk], extra: list[ScoredChunk]
+) -> list[ScoredChunk]:
+    """Retrieved chunks plus tool-returned evidence, deduplicated in order (spec 023)."""
+    seen = {chunk.chunk_id for chunk in retrieved}
+    merged = list(retrieved)
+    for chunk in extra:
+        if chunk.chunk_id not in seen:
+            seen.add(chunk.chunk_id)
+            merged.append(chunk)
+    return merged
+
+
 def review_for(request_id: str) -> ReviewInfo:
     """Review info bound to the current request id (cache hits and misses alike)."""
     return ReviewInfo(required=True, state="pending", endpoint=f"POST /v1/reviews/{request_id}")
@@ -216,6 +252,7 @@ class ClassificationService:
         trace_sink: TraceSink | None = None,
         cache: Any = None,
         usage_ledger: Any = None,
+        agent: Any = None,
     ) -> None:
         self.retrieval = retrieval
         self.llm = llm
@@ -224,6 +261,7 @@ class ClassificationService:
         self.trace_sink = trace_sink
         self.cache = cache
         self.usage_ledger = usage_ledger
+        self.agent = agent
         self.scope_gate = ScopeGate(llm, settings, usage_ledger=usage_ledger)
         self._idempotency: OrderedDict[str, ClassificationResponse] = OrderedDict()
 
@@ -452,24 +490,53 @@ class ClassificationService:
             "classification", "v1", "user", query=normalized, search_query=search_query,
             chunks=context,
         )
-        generate_started = perf_counter()
-        llm_result: LLMResult = self.llm.call_structured(
-            system=system,
-            user=user,
-            schema=GroundedAnswer.model_json_schema(),
-            schema_name="classification",
-            max_tokens=settings.LLM_MAX_OUTPUT_TOKENS,
-            temperature=0.0,
-            timeout=settings.LLM_TIMEOUT_SECONDS,
-        )
-        try:
-            answer = GroundedAnswer.model_validate(llm_result.content)
-        except ValidationError:
-            answer = _fallback_answer(chunks)
-        stages_ms["generate"] = (perf_counter() - generate_started) * 1000.0
+        agent_outcome: Any = None
+        evidence: list[ScoredChunk] = chunks
+        llm_result: LLMResult
+        if settings.AGENT_ENABLED and self.agent is not None:
+            agent_started = perf_counter()
+            agent_outcome = self.agent.run(
+                query=normalized,
+                search_query=search_query,
+                chunks=chunks,
+                request_id=request_id,
+                trace_id=trace_id,
+            )
+            stages_ms["agent"] = (perf_counter() - agent_started) * 1000.0
+            if agent_outcome.stop_reason != "completed" or agent_outcome.answer is None:
+                agent_outcome = None  # fall back to the deterministic generation below
+        if agent_outcome is not None:
+            answer = agent_outcome.answer
+            evidence = _merge_evidence(chunks, agent_outcome.evidence)
+            llm_result = LLMResult(
+                content={},
+                model=agent_outcome.model or "fake-llm",
+                tokens_in=agent_outcome.tokens_in,
+                tokens_out=agent_outcome.tokens_out,
+                cost_usd=agent_outcome.cost_usd,
+                fallback_used=agent_outcome.fallback_used,
+                latency_ms=agent_outcome.latency_ms,
+            )
+            stages_ms["generate"] = round(agent_outcome.latency_ms, 2)
+        else:
+            generate_started = perf_counter()
+            llm_result = self.llm.call_structured(
+                system=system,
+                user=user,
+                schema=GroundedAnswer.model_json_schema(),
+                schema_name="classification",
+                max_tokens=settings.LLM_MAX_OUTPUT_TOKENS,
+                temperature=0.0,
+                timeout=settings.LLM_TIMEOUT_SECONDS,
+            )
+            try:
+                answer = GroundedAnswer.model_validate(llm_result.content)
+            except ValidationError:
+                answer = _fallback_answer(chunks)
+            stages_ms["generate"] = (perf_counter() - generate_started) * 1000.0
 
         guard_started = perf_counter()
-        guard: GuardResult = apply_output_guardrails(answer, chunks)
+        guard: GuardResult = apply_output_guardrails(answer, evidence)
         stages_ms["guard"] = (perf_counter() - guard_started) * 1000.0
         self._trace(
             trace_id,
@@ -482,18 +549,19 @@ class ClassificationService:
                 "citations": len(guard.citations),
             },
         )
-        self._trace(
-            trace_id,
-            request_id,
-            "generate",
-            {
-                "model": llm_result.model,
-                "fallback_used": llm_result.fallback_used,
-                "tokens_in": llm_result.tokens_in,
-                "tokens_out": llm_result.tokens_out,
-                "latency_ms": round(stages_ms["generate"], 2),
-            },
-        )
+        if agent_outcome is None:
+            self._trace(
+                trace_id,
+                request_id,
+                "generate",
+                {
+                    "model": llm_result.model,
+                    "fallback_used": llm_result.fallback_used,
+                    "tokens_in": llm_result.tokens_in,
+                    "tokens_out": llm_result.tokens_out,
+                    "latency_ms": round(stages_ms["generate"], 2),
+                },
+            )
 
         with_vector = [
             _clamp01(chunk.vector_score) for chunk in chunks if chunk.vector_score is not None
@@ -555,12 +623,13 @@ class ClassificationService:
             query=query_info,
             result=result,
             candidates=candidates,
+            chosen_candidate=_chosen_candidate(guard.chosen_chunk, candidates),
             justification=Justification(summary=guard.summary, steps=guard.steps),
             citations=guard.citations,
             confidence=confidence,
             missing_evidence=guard.missing_evidence,
             related_requirements=_related(
-                chunks, citation_ids, result.code if result is not None else None
+                evidence, citation_ids, result.code if result is not None else None
             ),
             guardrails=guardrails,
             review=review,
@@ -576,7 +645,7 @@ class ClassificationService:
             trace=TraceInfo(
                 latency_ms=int(round((perf_counter() - started) * 1000.0)),
                 stages_ms=stages_ms,
-                retrieved_chunk_ids=[chunk.chunk_id for chunk in chunks],
+                retrieved_chunk_ids=[chunk.chunk_id for chunk in evidence],
             ),
         )
         if idem_key:

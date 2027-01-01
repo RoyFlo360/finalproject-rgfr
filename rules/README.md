@@ -1,4 +1,4 @@
-# Rules
+﻿# Rules
 
 Prescriptive rules for changing this repository. Rules say what a change
 **must** do; [`docs/`](../docs/README.md) describes what the system **is**; the
@@ -47,12 +47,13 @@ A conflict is a defect in the lower source; fix it in the same change.
 
 ## Status
 
-The project is at M11: milestones M1–M11 are implemented (specs 001–022) —
+The project is at M11: milestones M1–M11 are implemented (specs 001–025) —
 corpus ingestion, retrieval, classification API, chat/reviews/trace,
 observability trace sink, the JS UI and evals, plus prompt-injection refusal,
 Logfire export, the Redis response cache, reranker default-on, review feedback
-into the golden set, the scheduled quality workflows (performance + mutation)
-and the usage ledger/metrics. Every rule
+into the golden set, the scheduled quality workflows (performance + mutation),
+the usage ledger/metrics and the optional bounded classification agent with
+read-only tools (`AGENT_ENABLED`, off by default). Every rule
 file is active; the CLAUDE.md and mockup files are not rule sources. The
 docs link test (`tests/test_docs_links.py`) enforces that this index and the
 docs index link every file in their folder.

@@ -17,7 +17,7 @@ WORKDIR /srv/app
 # Dependencies first, so editing application code never invalidates this layer.
 COPY pyproject.toml uv.lock ./
 RUN --mount=type=cache,target=/root/.cache/uv \
-    uv sync --frozen --no-install-project
+    uv sync --frozen --group rerank --no-install-project
 
 COPY src/ ./src/
 COPY ui/ ./ui/
@@ -31,7 +31,7 @@ RUN chmod +x ./docker-entrypoint.sh
 
 # Install the project itself (no deps: they are already in /opt/venv).
 RUN --mount=type=cache,target=/root/.cache/uv \
-    uv sync --frozen
+    uv sync --frozen --group rerank
 
 EXPOSE 8000 8501
 ENTRYPOINT ["./docker-entrypoint.sh"]

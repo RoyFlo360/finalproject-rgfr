@@ -74,6 +74,17 @@ class Settings(BaseSettings):
     IDEMPOTENCY_CACHE_SIZE: int = Field(default=256, gt=0)
     PROMPT_VERSION: str = "classify-v1"
 
+    # --- agent (spec 023): bounded, feature-flagged, off by default --------
+    AGENT_ENABLED: bool = False
+    AGENT_MAX_STEPS: int = Field(default=6, ge=1, le=8)
+    AGENT_MAX_TOOL_CALLS: int = Field(default=6, ge=1, le=12)
+    AGENT_TIMEOUT_SECONDS: float = Field(default=60.0, ge=1.0, le=60.0)
+    AGENT_MAX_COST_USD: float = Field(default=0.06, ge=0.001, le=0.10)
+    AGENT_TOOL_TOP_K: int = Field(default=8, ge=1, le=10)
+    AGENT_TOOL_RESULT_MAX_CHARS: int = Field(default=6000, ge=200, le=8000)
+    AGENT_MAX_ARGUMENT_CHARS: int = Field(default=300, ge=20, le=500)
+    AGENT_STEP_MAX_TOKENS: int = Field(default=3000, ge=100, le=4000)
+
     # --- agent trace log files ----------------------------------------------
     # One <level>-<timestamp>.txt report per classification call (spec 015).
     AGENT_TRACE_LOG_ENABLED: bool = True

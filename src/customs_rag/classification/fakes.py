@@ -8,7 +8,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import uuid4
 
-from customs_rag.classification.ports import LLMResult
+from customs_rag.classification.ports import AgentTurnResult, LLMResult, ToolCallRequest
 from customs_rag.classification.schemas import (
     ClassificationResponse,
     ConversationCreated,
@@ -48,16 +48,20 @@ class FakeLLMClient:
         self,
         script: dict[str, dict[str, Any]] | None = None,
         raise_on: set[str] | None = None,
+        tool_script: list[dict[str, Any]] | None = None,
     ) -> None:
         self.script = dict(script or {})
         self.raise_on: set[str] = set(raise_on or ())
+        self.tool_script: list[dict[str, Any]] = list(tool_script or [])
         self.calls = 0
         self.scope_calls = 0
         self.reformulate_calls = 0
         self.classify_calls = 0
+        self.agent_calls = 0
         self.last_prompts: list[tuple[str, str]] = []
         self.last_max_tokens: dict[str, int] = {}
         self.last_timeouts: dict[str, float | None] = {}
+        self.last_tools: list[dict[str, Any]] = []
 
     def call_structured(
         self,
@@ -96,6 +100,82 @@ class FakeLLMClient:
             latency_ms=0.0,
             cache_hit=False,
         )
+
+    def call_with_tools(
+        self,
+        *,
+        messages: list[dict[str, Any]],
+        tools: list[dict[str, Any]],
+        schema: dict[str, Any],
+        schema_name: str,
+        max_tokens: int,
+        temperature: float = 0.0,
+        timeout: float | None = None,
+    ) -> AgentTurnResult:
+        """Scripted agent turn: ``tool_script`` is a FIFO of tool-call or final-answer turns."""
+        self.calls += 1
+        self.agent_calls += 1
+        self.last_max_tokens[schema_name] = max_tokens
+        self.last_timeouts[schema_name] = timeout
+        self.last_tools = list(tools)
+        if schema_name in self.raise_on:
+            raise LLMUnavailableError(f"fake llm unavailable for {schema_name}")
+        turn = self.tool_script.pop(0) if self.tool_script else None
+        tokens_in = max(1, sum(len(str(m.get("content") or "")) for m in messages) // 4)
+        if turn is not None and isinstance(turn, dict) and "tool_calls" in turn:
+            calls = [
+                ToolCallRequest(
+                    id=str(call.get("id") or f"call_{index + 1}"),
+                    name=str(call.get("name") or ""),
+                    arguments=dict(call.get("arguments") or {}),
+                )
+                for index, call in enumerate(turn.get("tool_calls") or [])
+            ]
+            return AgentTurnResult(
+                content=None,
+                tool_calls=calls,
+                model="fake-llm",
+                tokens_in=tokens_in,
+                tokens_out=1,
+                cost_usd=0.0,
+            )
+        if turn is not None:
+            content = turn.get("content") if isinstance(turn, dict) and "content" in turn else turn
+        else:
+            content = self._default_agent_payload(messages)
+        return AgentTurnResult(
+            content=deepcopy(content),
+            tool_calls=[],
+            model="fake-llm",
+            tokens_in=tokens_in,
+            tokens_out=1,
+            cost_usd=0.0,
+        )
+
+    def _default_agent_payload(self, messages: list[dict[str, Any]]) -> dict[str, Any]:
+        text = "\n".join(str(message.get("content") or "") for message in messages)
+        chunk_ids = _CHUNK_ID_RE.findall(text)
+        if not chunk_ids:
+            return {
+                "chosen_chunk_id": "",
+                "steps": [],
+                "summary": _SUMMARY,
+                "missing_evidence": [],
+            }
+        first = chunk_ids[0]
+        return {
+            "chosen_chunk_id": first,
+            "steps": [
+                {
+                    "step": 1,
+                    "claim": _SUMMARY,
+                    "evidence_chunk_ids": [first],
+                    "rule_id": None,
+                }
+            ],
+            "summary": _SUMMARY,
+            "missing_evidence": [],
+        }
 
     def _default_payload(self, schema_name: str, user: str) -> dict[str, Any]:
         if schema_name == "scope_gate":

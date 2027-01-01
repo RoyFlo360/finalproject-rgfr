@@ -131,3 +131,9 @@ export async function postReview(requestId, payload) {
 export async function getHealth() {
   return apiFetch('/v1/health');
 }
+
+/* ---------------- Reranker (spec 027) ---------------- */
+
+export async function getRerankStatus() {
+  return apiFetch('/v1/rerank/status');
+}

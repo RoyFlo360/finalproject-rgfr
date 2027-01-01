@@ -126,3 +126,31 @@ def test_dockerignore_excludes_secrets_and_tests() -> None:
     }
     for required in (".env", ".venv/", ".git/", ".codewhale/", "tests/", "docs/", "specs/", "rules/"):
         assert required in ignored, required
+
+
+def test_reranker_group_is_installed_in_the_image_and_weights_are_cached(
+    services: dict,
+) -> None:
+    """Spec 026: the image installs the optional rerank group and caches HF weights."""
+    text = DOCKERFILE.read_text(encoding="utf-8")
+    sync_lines = [line for line in text.splitlines() if "uv sync --frozen" in line]
+    assert sync_lines and all("--group rerank" in line for line in sync_lines), sync_lines
+    api = services["api"]
+    assert api["environment"]["HF_HOME"] == "/root/.cache/huggingface"
+    mounts = [str(v) for v in api.get("volumes", [])]
+    assert any(":/root/.cache/huggingface" in mount for mount in mounts), mounts
+
+
+def test_rerank_group_pins_cpu_only_torch() -> None:
+    """Spec 026: torch must resolve from the CPU index (no CUDA libs in the image)."""
+    import tomllib
+
+    pyproject = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    group = pyproject["dependency-groups"]["rerank"]
+    assert any(dep.startswith("torch") for dep in group), group
+    assert pyproject["tool"]["uv"]["sources"]["torch"] == {"index": "pytorch-cpu"}
+    indexes = {entry["name"]: entry for entry in pyproject["tool"]["uv"]["index"]}
+    assert indexes["pytorch-cpu"]["url"] == "https://download.pytorch.org/whl/cpu"
+    lock = (ROOT / "uv.lock").read_text(encoding="utf-8")
+    assert 'source = { registry = "https://download.pytorch.org/whl/cpu" }' in lock
+    assert "cuda-toolkit" not in lock

@@ -110,7 +110,15 @@ optional `idempotency_key` (max 128), optional `rate_filter`
     Stop here; no generation call.
 11. **Grounded generation.** One LLM structured call over the retrieved
     evidence returns `summary`, `steps[]` (each with `evidence_chunk_ids` and
-    optional `rule_id`), `chosen_chunk_id` and `missing_evidence[]`.
+    optional `rule_id`), `chosen_chunk_id` and `missing_evidence[]`. With
+    `AGENT_ENABLED=true` this step is `ClassificationAgent` (spec 023): a
+    bounded, read-only tool loop (`AGENT_MAX_STEPS`, `AGENT_MAX_TOOL_CALLS`,
+    `AGENT_TIMEOUT_SECONDS`, `AGENT_MAX_COST_USD`) over `search_corpus`,
+    `get_chunk`, `get_hierarchy_path`, `get_rates`, `get_nom_requirements` and
+    `get_national_notes` that produces the same `GroundedAnswer`; tool evidence
+    joins the guardrail registry and any stop reason other than `completed`
+    falls back to the single call. Off by default; refusals and cache hits
+    never invoke the agent.
 12. **Output guardrails.** Validate the structured output; keep only steps
     whose evidence ids exist among the retrieved chunks; remove and count
     unsupported claims; build `citations[]` from the evidence chunks and fill
@@ -120,7 +128,9 @@ optional `idempotency_key` (max 128), optional `rate_filter`
     bands high ≥ 0.75, medium ≥ 0.50, low < 0.50, insufficient when abstained.
 14. **Threshold / abstention.** Score below `ABSTENTION_THRESHOLD` (0.70) or no
     chosen chunk → `status="abstained"`, `abstained=true`, `result=null`,
-    `confidence.band="insufficient"`. Otherwise `status="answered"` with
+    `confidence.band="insufficient"`, and `chosen_candidate` carries the chunk the
+    generator chose (spec 025; the UI shows it on the abstained card header when
+    present, else the rank-1 candidate). Otherwise `status="answered"` with
     `result`, `path` from `parent_path`, and `rates` resolved from the chosen
     chunk's metadata.
 15. **Trace, ledger and persistence.** Each stage is recorded through the

@@ -114,11 +114,25 @@ normalization before fusion.
 
 - `RERANK_ENABLED` defaults to `true` (spec 019). The default cross-encoder model is
   `cross-encoder/mmarco-mMiniLMv2-L12-H384-v1`.
-- The cross-encoder is lazy-imported inside the adapter (`sentence_transformers`).
+- The cross-encoder is lazy-imported inside the adapter (`sentence_transformers`,
+  optional dependency group `rerank`, spec 026: `uv sync --group rerank`).
   When the flag is off, or the import fails (`reranker_unavailable` warning logged),
   a no-op reranker returns the input order unchanged.
+- `rerank_score` is a 0..1 relevance score: the model has a single label and an
+  identity output activation, so `CrossEncoder.predict` returns raw logits and the
+  adapter maps them with `_sigmoid` (spec 026) before the confidence rubric clamps
+  the value. Reranking orders the top `top_k*3` pool and cuts to `top_k`.
 - `FakeReranker` (deterministic by chunk order) is the default test double;
   tests never import a real model.
+- Startup prefetch (spec 027): when `RERANK_ENABLED=true` and `LLM_FAKE=false`, the
+  API lifespan warms the model in a background thread — `prefetch()` downloads the
+  weights (`huggingface_hub.snapshot_download` with a tqdm subclass that records
+  the `Downloading` byte bar) into the `hf_cache` volume and loads the
+  `CrossEncoder`, so the first request does not pay the download. State lives in
+  `RerankerStatus` (`disabled | pending | downloading | ready | unavailable`) and
+  is exposed by `GET /v1/rerank/status`; the Admin Panel card polls it while the
+  model is downloading. A prefetch failure logs `reranker_prefetch_failed` and
+  leaves the no-op/fused order in place.
 
 ## Rate filter path
 
@@ -180,7 +194,7 @@ Implemented (spec 003): `RetrievalService`, `rrf_fuse`, the rerank factory
 (`CrossEncoderReranker`, `NoopReranker`, `build_reranker`), the
 `PostgresChunkSearcher` adapter and the fakes. The no-LLM e2e
 (`scripts/e2e_no_llm.py`: 22 checks passed, `04021001` / `0402100100` top-1)
-verified the path; current suite baseline is in `rules/qa.md` (765 hermetic
+verified the path; current suite baseline is in `rules/qa.md` (856 hermetic
 passed, 9 skipped). Reranking is enabled by default and degrades to a no-op when
 the optional `sentence_transformers` package is absent (`reranker_unavailable`
 warning).

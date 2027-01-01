@@ -156,7 +156,8 @@ Tag conventions: `@smoke`, `@regression`, `@ui`, `@contract`, `@security`,
 
 - Scope to decision logic: confidence rubric, fusion, rerank wrapper,
   cleaning routing, guardrail decisions, **domain-scope gate (§4.14 of the
-  plan)**, chunker selection, abstention.
+  plan)**, agent loop stop conditions and tool allow-list (spec 023), chunker
+  selection, abstention.
 - Run with `mutmut` in the Linux container (mutmut does not run natively on
   Windows).
 - Report the **mapped** mutation score and the unmapped count separately.

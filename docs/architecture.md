@@ -63,16 +63,20 @@ Status legend used below: **implemented** (exists in the repo now) and
   (`PostgresChunkSearcher`).
 - `classification`: `schemas.py` (request/response contract, conversations,
   reviews, trace), `ports.py` (`LLMClient`, `LLMResult`, `TraceSink`,
-  `GateDecision`), `scope_gate.py`, `query_processing.py`, `confidence.py`,
+  `GateDecision`, `ToolCallRequest`, `AgentTurnResult`, `ToolCapableLLMClient`),
+  `scope_gate.py`, `query_processing.py`, `confidence.py`,
   `guardrails.py`, `service.py` (`ClassificationService`),
   `llm_adapters.py` (`LiteLLMClient`), `repository.py`
   (`PostgresClassificationRepository`), `cache.py` (`CacheHit`, `NoopResponseCache`,
   `FakeResponseCache`, `RedisResponseCache`, `build_response_cache`, `bucket_for`,
-  `bucket_tag`, `exact_key`; spec 018), `models.py`, `fakes.py`.
+  `bucket_tag`, `exact_key`; spec 018), `agent.py` (`ClassificationAgent`,
+  `AgentOutcome`; spec 023), `tools.py` (`ToolRegistry`, `ToolOutcome`,
+  `TOOL_SPECS`; spec 023), `models.py`, `fakes.py`.
 - `prompts`: `prompts/scope_gate/v2/system.j2`, `prompts/scope_gate/v2/user.j2`
   (the classifier renders `v2`; `prompts/scope_gate/v1/` stays as history),
   `prompts/query_reformulation/v1/system.j2`, `prompts/query_reformulation/v1/user.j2`,
-  `prompts/classification/v1/system.j2`, `prompts/classification/v1/user.j2`.
+  `prompts/classification/v1/system.j2`, `prompts/classification/v1/user.j2`,
+  `prompts/agent/v2/{system,user,repair}.j2` (spec 023; v2 since spec 024, v1 kept as history).
 - `ui`: `ui/index.html`, `ui/app.css`, `ui/app.js`, `ui/api.js`,
   `ui/answer-view.js` (pure presentation helpers for the answer card:
   score bands, abstained headline, collapsed-row description; no DOM),
@@ -122,6 +126,7 @@ Module-boundary tests for `corpus`/`retrieval`/`classification` live in
 | `ChunkSearcher` (`vector_search`, `lexical_search`, `rate_filter`) | `retrieval` | Postgres vector/lexical SQL | scripted `FakeSearcher` |
 | `Reranker` (`rerank`, `name`) | `retrieval` | cross-encoder `cross-encoder/mmarco-mMiniLMv2-L12-H384-v1` (lazy import) or no-op | `FakeReranker`, no-op |
 | `LLMClient` (`call_structured`) | `classification` | LiteLLM: `deepseek/deepseek-flash` primary, `gpt-6-luna` fallback, native `response_format: json_schema` | scriptable `FakeLLMClient` |
+| `ToolCapableLLMClient` (`call_with_tools`) | `classification` | `LiteLLMClient.call_with_tools` (OpenAI-style `tools`, same routing and pricing; spec 023) | `FakeLLMClient` scripted `tool_script` turns |
 | `ResponseCache` (`lookup`, `store`) | `classification` | `RedisResponseCache` (exact SHA-256 key + RediSearch semantic, spec 018) | `NoopResponseCache`, `FakeResponseCache` |
 | `TraceSink` (`record`) | `classification` | Postgres `trace_events` sink; `AgentTraceSink` file; `LogfireTraceSink` (redacted export) | list-backed sink |
 | `PromptLoader` (`render`, `prompt_version`) | `shared` | `src/customs_rag/shared/prompt_loader.py` over `prompts/` | real loader with `prompts_dir` override |
@@ -183,7 +188,7 @@ Implemented routes: `GET /v1/health`, `GET /v1/health/ready`,
 `POST /v1/conversations`, `GET /v1/conversations`, `GET /v1/conversations/{id}`,
 `POST /v1/conversations/{id}/messages`, `GET /v1/usage`, `GET /v1/metrics`.
 See `rules/api.md` for the contract and
-`docs/contract/ui-consumed-routes.json` for the 11 routes the UI consumes.
+`docs/contract/ui-consumed-routes.json` for the 12 routes the UI consumes.
 
 ## Classification request path
 
@@ -193,7 +198,9 @@ HTTP POST /v1/classify
   -> ClassificationService.classify
        normalize -> visible-length >= 10 -> scope gate -> response cache lookup
        -> query reformulation -> retrieval (embed, vector + lexical, RRF, rerank | rate filter)
-       -> grounded generation -> output guardrails -> confidence -> threshold
+       -> grounded generation (ClassificationAgent tool loop when AGENT_ENABLED,
+          spec 023; deterministic single call otherwise / on agent fallback)
+       -> output guardrails -> confidence -> threshold
   -> ClassificationResponse (status answered | abstained | no_evidence)
 ```
 

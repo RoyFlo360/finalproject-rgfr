@@ -22,6 +22,7 @@ from customs_rag.api.routers import (
     health,
     ingest,
     metrics,
+    rerank,
     reviews,
     snapshot,
     trace,
@@ -69,6 +70,19 @@ async def _auto_ingest(settings: Settings) -> None:
         log.warning("auto_ingest_failed", error_type=type(exc).__name__)
 
 
+async def _prefetch_reranker(settings: Settings) -> None:
+    """Warm the cross-encoder at startup so the first request does not download it (spec 027)."""
+    from customs_rag.shared.dependencies import get_reranker
+
+    try:
+        reranker = get_reranker()
+        prefetch = getattr(reranker, "prefetch", None)
+        if prefetch is not None:
+            await asyncio.to_thread(prefetch)
+    except Exception as exc:  # noqa: BLE001 - startup prefetch must never crash the app
+        log.warning("reranker_prefetch_failed", error_type=type(exc).__name__)
+
+
 def create_app(settings: Settings | None = None) -> FastAPI:
     """Build the FastAPI application.
 
@@ -82,11 +96,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         task: asyncio.Task[None] | None = None
         if settings.AUTO_INGEST_ON_START:
             task = asyncio.create_task(_auto_ingest(settings))
+        rerank_task: asyncio.Task[None] | None = None
+        if settings.RERANK_ENABLED and not settings.LLM_FAKE:
+            rerank_task = asyncio.create_task(_prefetch_reranker(settings))
         try:
             yield
         finally:
             if task is not None and not task.done():
                 task.cancel()
+            if rerank_task is not None and not rerank_task.done():
+                rerank_task.cancel()
 
     app = FastAPI(
         title=PRODUCT_DISPLAY_NAME,
@@ -123,4 +142,5 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(snapshot.router)
     app.include_router(usage.router)
     app.include_router(metrics.router)
+    app.include_router(rerank.router)
     return app

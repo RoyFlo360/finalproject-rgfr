@@ -11,6 +11,7 @@ import {
   getConversation,
   getHealth,
   getIngestRun,
+  getRerankStatus,
   getSnapshot,
   listConversations,
   listIngestRuns,
@@ -23,6 +24,7 @@ import {
   confidenceState,
   orderedCandidates,
 } from './answer-view.js';
+import { rerankIsBusy, rerankProgressPct, rerankStatusText } from './rerank-view.js';
 import { prefsForSave, prefsFromStored } from './prefs.js';
 
 /* ---------------- Constants ---------------- */
@@ -215,6 +217,7 @@ function bindDom() {
   dom.costCalls = document.querySelector('[data-cost-calls]');
 
   dom.snapshotBody = document.querySelector('[data-snapshot-body]');
+  dom.rerankBody = document.querySelector('[data-rerank-body]');
   dom.dropzone = document.querySelector('[data-dropzone]');
   dom.fileInput = document.querySelector('[data-file-input]');
   dom.browseBtn = document.querySelector('[data-browse-btn]');
@@ -1039,6 +1042,47 @@ function activateTab(key) {
   if (key === 'admin') {
     void loadSnapshot();
     void loadRuns();
+    void loadRerankStatus();
+  }
+}
+
+/* ---------------- Admin: reranker status (spec 027) ---------------- */
+
+let rerankPollTimer = null;
+
+function renderRerankStatus(status) {
+  if (!dom.rerankBody) return;
+  const text = rerankStatusText(status);
+  const pct = rerankProgressPct(status);
+  const bar =
+    pct === null
+      ? ''
+      : '<div class="progress" aria-hidden="true"><span style="width:' + pct + '%"></span></div>';
+  const model = status && status.model ? '<p class="hint">' + esc(status.model) + '</p>' : '';
+  dom.rerankBody.innerHTML = '<p class="snapshot-empty">' + esc(text) + '</p>' + bar + model;
+}
+
+async function loadRerankStatus() {
+  if (!dom.rerankBody) return;
+  try {
+    const status = await getRerankStatus();
+    renderRerankStatus(status);
+    if (rerankIsBusy(status)) {
+      if (rerankPollTimer === null) {
+        rerankPollTimer = window.setTimeout(() => {
+          rerankPollTimer = null;
+          void loadRerankStatus();
+        }, POLL_INTERVAL_MS);
+      }
+    } else if (rerankPollTimer !== null) {
+      window.clearTimeout(rerankPollTimer);
+      rerankPollTimer = null;
+    }
+  } catch (error) {
+    if (dom.rerankBody) {
+      dom.rerankBody.innerHTML =
+        '<p class="snapshot-empty">No se pudo consultar el estado del reranker.</p>';
+    }
   }
 }
 
@@ -1442,7 +1486,7 @@ async function init() {
   renderChat();
   bindEvents();
 
-  await Promise.allSettled([checkHealth(), loadSnapshot(), loadRuns()]);
+  await Promise.allSettled([checkHealth(), loadSnapshot(), loadRuns(), loadRerankStatus()]);
   await refreshConversations();
   if (state.conversations.length) {
     await selectConversation(state.conversations[0].id);

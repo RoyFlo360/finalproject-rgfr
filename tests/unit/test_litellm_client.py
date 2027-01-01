@@ -126,3 +126,75 @@ def test_both_providers_failing_raises_llm_unavailable(
     with pytest.raises(LLMUnavailableError):
         _call(_client(monkeypatch, recorder))
     assert [c["model"] for c in recorder.calls] == ["deepseek/deepseek-flash", "gpt-6-luna"]
+
+
+def _tool_response(
+    tool_calls: list[SimpleNamespace] | None = None, content: str = ""
+) -> SimpleNamespace:
+    message = SimpleNamespace(content=content, tool_calls=tool_calls or [])
+    choice = SimpleNamespace(message=message, finish_reason="tool_calls" if tool_calls else "stop")
+    usage = SimpleNamespace(prompt_tokens=100, completion_tokens=50)
+    return SimpleNamespace(choices=[choice], usage=usage)
+
+
+def _agent_call(client: LiteLLMClient) -> Any:
+    return client.call_with_tools(
+        messages=[{"role": "user", "content": "hola"}],
+        tools=[{"type": "function", "function": {"name": "get_rates", "parameters": {}}}],
+        schema=SCHEMA,
+        schema_name="classification_agent",
+        max_tokens=3000,
+    )
+
+
+def test_call_with_tools_parses_tool_calls_and_sends_the_tools(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    call = SimpleNamespace(
+        id="call_1",
+        function=SimpleNamespace(
+            name="get_rates", arguments=json.dumps({"code": "04021001", "why": "lookup_rates"})
+        ),
+    )
+    recorder = _Recorder({"deepseek/deepseek-flash": _tool_response([call])})
+    result = _agent_call(_client(monkeypatch, recorder))
+    assert result.content is None
+    assert len(result.tool_calls) == 1
+    assert result.tool_calls[0].id == "call_1"
+    assert result.tool_calls[0].name == "get_rates"
+    assert result.tool_calls[0].arguments == {"code": "04021001", "why": "lookup_rates"}
+    recorded = recorder.calls[0]
+    assert recorded["tools"][0]["function"]["name"] == "get_rates"
+    assert recorded["tool_choice"] == "auto"
+    assert "response_format" not in recorded
+    assert result.cost_usd > 0
+
+
+def test_call_with_tools_falls_back_to_the_final_answer_and_parses_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    recorder = _Recorder(
+        {
+            "deepseek/deepseek-flash": RuntimeError("provider down"),
+            "gpt-6-luna": _tool_response(content=json.dumps({"ok": True})),
+        }
+    )
+    result = _agent_call(_client(monkeypatch, recorder))
+    assert result.model == "gpt-6-luna"
+    assert result.fallback_used is True
+    assert result.content == {"ok": True}
+    assert result.tool_calls == []
+    assert recorder.calls[1]["reasoning_effort"] == "none"
+
+
+def test_call_with_tools_raises_llm_unavailable_when_both_providers_fail(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    recorder = _Recorder(
+        {
+            "deepseek/deepseek-flash": RuntimeError("down"),
+            "gpt-6-luna": RuntimeError("down"),
+        }
+    )
+    with pytest.raises(LLMUnavailableError):
+        _agent_call(_client(monkeypatch, recorder))

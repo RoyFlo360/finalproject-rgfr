@@ -63,6 +63,8 @@ One `trace_events` row per stage, in this order:
 | `retrieve` | variant count, candidate count, latency_ms, used_rate_filter |
 | `rerank` | enabled, top_k, latency_ms, model |
 | `generate` | model, fallback_used, prompt_version, tokens_in, tokens_out, cost_usd, latency_ms |
+| `tool:<name>` | `why`, `results`, `latency_ms`, `status`, `args` (count), `arg_hash` (spec 023; never argument text) |
+| `agent` | `steps`, `tool_calls`, `tools`, `stop_reason`, `tokens_in`, `tokens_out`, `cost_usd`, `prompt_version`, `limit` on a non-`completed` stop (spec 023) |
 | `guard` | citation_coverage, unsupported_claims_removed, output (`pass` or `repaired`) |
 
 The same stage names appear in `trace.stages_ms` of the response; `trace_id`
@@ -95,9 +97,22 @@ Each call to the classification pipeline — `POST /v1/classify` and
   calls)` (one `[  ok  ] HH:MM:SS.mmm  stage  key=value …` line per stage with
   its own wall-clock timestamp), `RESULT` (status, code, confidence, band,
   counts, model, latency) and `ISSUES` (abstention threshold note, missing
-  evidence, refusal/failure).
-- **Never the query text:** the lines carry counts, hashes, ids and decisions —
-  the never-logged list applies to these files too.
+  evidence, refusal/failure). When the bounded agent ran (spec 023) the AUDIT
+  TRAIL also has one `tool:<name> why=… results=… latency_ms=… status=… args=…
+  arg_hash=…` line per call and one `agent` line, `RESULT` gains `agent_tools`
+  and `agent_stop`, and a non-`completed` stop adds `agent stopped: <reason>
+  (<limit>) — fell back to deterministic pipeline` to `ISSUES`.
+- **INPUT and TOOLS sections (spec 024):** the file starts with an `INPUT`
+  section carrying `user_query`, the reformulated `search_query` and
+  `query_variants` (printed in full, newlines collapsed) for operator review,
+  and a `TOOLS (agent calls)` section after the audit trail listing each tool
+  call with its `why` code and brief phrase (for example
+  `1. get_rates  why=lookup_rates (look up IGI/IGE rates) results=1 status=ok latency_ms=1.25`).
+- **Never the query text (except INPUT):** the lines carry counts, hashes, ids
+  and decisions. Since spec 024 the local, git-ignored trace log file carries
+  the query text in `INPUT`; chunk text, NOM/note text and tool argument values
+  are still never written to it, and logs, `trace_events` and Logfire still
+  never contain the query text.
 - **Wiring:** `AgentTraceSink` (`src/customs_rag/observability/agent_trace.py`)
   is the `TraceSink` adapter: `record()` buffers stage events per `trace_id` (and
   forwards to the Postgres sink when `LLM_FAKE=false`); `finish()` writes the
@@ -114,7 +129,10 @@ Each call to the classification pipeline — `POST /v1/classify` and
 
 The query text is never logged, never placed in `trace_events` and never
 exported to Logfire. Logs record `chars` and `query_hash` instead. The
-never-logged list (plan §4.13):
+never-logged list (plan §4.13) applies to structured logs, `trace_events` and
+Logfire; the local agent trace log file is the one exception since spec 024
+(its `INPUT` section carries `user_query` and `search_query`, for operator
+review only):
 
 - API keys, tokens, request headers;
 - rendered prompts or template text;

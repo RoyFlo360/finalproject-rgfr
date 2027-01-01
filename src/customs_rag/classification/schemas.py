@@ -226,6 +226,10 @@ class ClassificationResponse(BaseModel):
     query: QueryInfo | None = None
     result: ResultInfo | None = None
     candidates: list[Candidate] = Field(default_factory=list)
+    # The candidate the generator chose (the result when answered, or the model's
+    # pick on an abstained answer; spec 025). The abstained card header shows
+    # this candidate instead of the retrieval rank-1 when present.
+    chosen_candidate: Candidate | None = None
     justification: Justification | None = None
     citations: list[Citation] = Field(default_factory=list)
     confidence: ConfidenceInfo | None = None

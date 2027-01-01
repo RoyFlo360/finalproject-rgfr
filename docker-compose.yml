@@ -57,6 +57,8 @@ services:
       SNAPSHOT_PATH: /srv/snapshots
       # Agent trace log files (spec 015): one <level>-<timestamp>.txt per call.
       AGENT_TRACE_LOG_DIR: /srv/agent-traces
+      # Cross-encoder weights cache (spec 026); persisted on the hf_cache volume.
+      HF_HOME: /root/.cache/huggingface
       # Compose-only toggle: the host .env's AUTO_INGEST_ON_START must not shadow it.
       AUTO_INGEST_ON_START: ${DOCKER_AUTO_INGEST_ON_START:-true}
     env_file:
@@ -69,6 +71,8 @@ services:
       - ${SNAPSHOT_HOST_PATH:-../arancel-mx/data}:/srv/snapshots:ro
       # Agent trace logs written by the classification calls, visible on the host.
       - ./evals/logs_agent_trace:/srv/agent-traces
+      # Cross-encoder model cache (spec 026): ~470 MB downloaded once, kept across recreates.
+      - hf_cache:/root/.cache/huggingface
     ports:
       - "127.0.0.1:8000:8000"
     healthcheck:
@@ -116,3 +120,4 @@ services:
 
 volumes:
   postgres_data:
+  hf_cache:

@@ -77,7 +77,7 @@ async def probe_redis_down() -> tuple[bool, str]:
 def isolated_env(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     """Strip settings-related environment variables for every test."""
     for key in list(os.environ):
-        if key.startswith(("CORS_", "DATABASE_", "REDIS_", "APP_", "LOG_LEVEL", "AGENT_TRACE_",
+        if key.startswith(("CORS_", "DATABASE_", "REDIS_", "APP_", "LOG_LEVEL", "AGENT_",
                            "LOGFIRE_", "CACHE_", "RERANK_")):
             monkeypatch.delenv(key, raising=False)
     get_settings.cache_clear()

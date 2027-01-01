@@ -222,6 +222,29 @@ class InMemoryChunkStore:
             "metadata": dict(chunk.metadata),
         }
 
+    def nom_chunks_for_code(self, code: str, limit: int = 10) -> list[dict[str, Any]]:
+        rows = [
+            chunk
+            for chunk in self.chunks.values()
+            if chunk.metadata.get("kind") == "nom_requirement"
+            and (
+                str(chunk.metadata.get("code") or "") == code
+                or str(chunk.metadata.get("fraction8") or "") == code
+            )
+        ]
+        rows.sort(key=lambda chunk: chunk.id)
+        return [self.get_chunk(chunk.id) for chunk in rows[:limit]]  # type: ignore[misc]
+
+    def national_note_chunks(self, chapter: str, limit: int = 10) -> list[dict[str, Any]]:
+        rows = [
+            chunk
+            for chunk in self.chunks.values()
+            if chunk.metadata.get("kind") == "national_note"
+            and str(chunk.metadata.get("chapter") or "") == chapter
+        ]
+        rows.sort(key=lambda chunk: (str(chunk.metadata.get("note_number") or ""), chunk.id))
+        return [self.get_chunk(chunk.id) for chunk in rows[:limit]]  # type: ignore[misc]
+
     def active_snapshot_summary(self) -> SnapshotSummary | None:
         active = self.active_snapshot()
         if active is None:

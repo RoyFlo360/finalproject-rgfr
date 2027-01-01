@@ -20,6 +20,8 @@ AI_FACING_MODULES: tuple[str, ...] = (
     "classification/confidence.py",
     "classification/query_processing.py",
     "classification/guardrails.py",
+    "classification/agent.py",
+    "classification/tools.py",
     "classification/fakes.py",
 )
 

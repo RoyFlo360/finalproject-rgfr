@@ -61,6 +61,11 @@ def mark_classification(request: Request, answer: Any) -> None:
         "model": generation.model if generation is not None else None,
         "latency_ms": trace.latency_ms if trace is not None else None,
     }
+    query = getattr(answer, "query", None)
+    if query is not None:
+        details["user_query"] = getattr(query, "text", None)
+        details["search_query"] = getattr(query, "reformulated", None)
+        details["query_variants"] = len(getattr(query, "variants", None) or [])
     issues: list[str] = []
     if answer.status == "abstained" and confidence is not None:
         issues.append(

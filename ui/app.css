@@ -679,6 +679,7 @@ body {
 .snapshot-card { grid-column: span 5; }
 .upload-card { grid-column: span 7; }
 .prefs-card { grid-column: span 12; }
+.rerank-card { grid-column: span 12; }
 .runs-card { grid-column: span 12; }
 .card {
   background: var(--surface);
@@ -832,7 +833,7 @@ table.runs tbody tr:hover { background: var(--surface-2); }
   .chats-list { flex-direction: row; overflow-x: auto; gap: 6px; padding-bottom: 4px; }
   .chat-group { display: none; }
   .chat-item { flex: 0 0 auto; border: 1px solid var(--border); }
-  .snapshot-card, .upload-card, .prefs-card, .runs-card { grid-column: span 12; }
+  .snapshot-card, .upload-card, .prefs-card, .rerank-card, .runs-card { grid-column: span 12; }
   .chat-tools { align-items: flex-start; }
 }
 @media (max-width: 680px) {

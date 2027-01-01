@@ -3,7 +3,7 @@
 - **Status:** Implemented
 - **Date:** 2026-12-25
 - **Scope:** `ui/answer-view.js`, `ui/app.js`, `ui/app.css`, `tests/ui/js/answer_view.test.mjs`, `tests/unit/test_ui_answer_view.py`, `tests/unit/test_litellm_client.py`, `tests/unit/test_query_processing.py`, `src/customs_rag/classification/{llm_adapters,query_processing,fakes}.py`
-- **Supersedes / Superseded by:** — (extends spec 006 answer-card presentation and spec 004 LLM adapter contract; the API contract is unchanged)
+- **Supersedes / Superseded by:** — (extends spec 006 answer-card presentation and spec 004 LLM adapter contract; the API contract is unchanged). The abstained-card header candidate rule is amended by spec 025: the header shows the chosen candidate (`chosen_candidate`) when present, else the rank-1 candidate.
 
 ## Problem
 

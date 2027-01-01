@@ -1,4 +1,4 @@
-# Glossary
+﻿# Glossary
 
 Terms and concepts used across `docs/` and `rules/`.
 
@@ -42,7 +42,7 @@ Terms and concepts used across `docs/` and `rules/`.
 | **RetrievalResult** | The retrieval service result: `candidates`, `stages_ms`, `query_variants`, `used_rate_filter`. |
 | **Confidence rubric** | The deterministic score: `0.40 * retrieval_similarity + 0.30 * rerank_score + 0.15 * candidate_agreement + 0.15 * evidence_coverage`. LLM self-report is advisory only. |
 | **Confidence band** | `high` (score ≥ 0.75), `medium` (0.50 ≤ score < 0.75), `low` (< 0.50), `insufficient` (abstained). The UI colors by the numeric score: ≥ 75 % green, 50–74 % yellow, < 50 % red — an abstained 65 % answer is yellow with the abstention note. |
-| **Abstention** | The explicit "not enough evidence" outcome: `status="abstained"`, `abstained=true`, `result=null`, band `insufficient`, `missing_evidence` populated. Triggered when the score is below `ABSTENTION_THRESHOLD` (0.70) or no chosen chunk exists. |
+| **Abstention** | The explicit "not enough evidence" outcome: `status="abstained"`, `abstained=true`, `result=null`, band `insufficient`, `missing_evidence` populated, `chosen_candidate` populated when the generator chose a chunk (spec 025; the abstained card header shows it, else the rank-1 candidate). Triggered when the score is below `ABSTENTION_THRESHOLD` (0.70) or no chosen chunk exists. |
 | **no_evidence** | Status returned when retrieval finds no chunks at all: `abstained=true`, `candidates=[]`, retry guidance in `missing_evidence`. |
 | **missing_evidence** | A list of `{kind, detail, needed_to_decide}` describing what was needed to decide, e.g. a missing rule or a missing product facet. |
 | **Citation** | A reference from an answer back to a chunk with its provenance: `citation_id`, `chunk_id`, `kind`, `label`, `record_id`, `record_hash`, `dataset_version`, `source_*`, `page`, `section`. |
@@ -56,7 +56,9 @@ Terms and concepts used across `docs/` and `rules/`.
 | **Usage ledger** | In-process thread-safe `UsageLedger` (spec 022) recording `classification` and `scope_gate` calls (tokens, cost, cache_hit); `GET /v1/usage` returns the running totals and `by_event`. A restart starts at zero. |
 | **Metrics** | `GET /v1/metrics` (spec 022): aggregate `requests`, `status_counts`, `abstention_rate`, `scope_gate_refusals`, `scope_gate_degraded`, `retrieval_candidate_avg`, `citation_coverage_avg`, `stage_latency_ms`, `cache_hits`, `cache_misses` and `usage`, computed from `trace_events` + `request_log` + the ledger (`compute_metrics`, `collect_metrics`). |
 | **Logfire** | Pydantic Logfire export (spec 017): off unless `LOGFIRE_ENABLED` and `LOGFIRE_TOKEN` are set; `LogfireTraceSink` forwards stage events with never-logged keys dropped and values capped at 400 characters. |
-| **Agent trace log** | One plain-text file per classification call under `evals/logs_agent_trace/` named `<level>-<timestamp>.txt` (`info` answered, `warning` abstained/refused, `error` 5xx), in the `evals/example_run_completition.txt` layout: `SESSION`, `AUDIT TRAIL`, `RESULT`, `ISSUES`. Written by `AgentTraceSink` / `AgentTraceMiddleware` (spec 015); never contains the query text. |
+| **Agent trace log** | One plain-text file per classification call under `evals/logs_agent_trace/` named `<level>-<timestamp>.txt` (`info` answered, `warning` abstained/refused, `error` 5xx), in the `evals/example_run_completition.txt` layout: `SESSION`, `INPUT`, `AUDIT TRAIL`, `TOOLS` (agent calls), `RESULT`, `ISSUES`. Written by `AgentTraceSink` / `AgentTraceMiddleware` (spec 015); since spec 024 the local file carries `user_query`/`search_query` in `INPUT` and the agent tool calls with `why` in `TOOLS` (chunk/argument text still never). |
+| **Bounded agent (tool loop)** | The optional `AGENT_ENABLED` path of spec 023: `ClassificationAgent` (`src/customs_rag/classification/agent.py`) runs a hard-bounded loop of `ToolCapableLLMClient` turns over the read-only `ToolRegistry` (`src/customs_rag/classification/tools.py`) and returns the same `GroundedAnswer`; any stop reason other than `completed` falls back to the deterministic generation. Off by default. |
+| **ToolRegistry / `why`** | The fixed allow-list of read-only agent tools (`search_corpus`, `get_chunk`, `get_hierarchy_path`, `get_rates`, `get_nom_requirements`, `get_national_notes`); every call carries a required closed-enum `why` (`search`, `compare_candidates`, `lookup_rates`, `lookup_nom`, `lookup_notes`, `lookup_path`, `lookup_chunk`) logged in the `tool:<name>` trace row. Tool evidence is unscored and citable. |
 | **request_id / trace_id** | Per-request correlation ids (`req_` / `tr_` + 16 hex), assigned by the correlation middleware, echoed as headers and in the response body. |
 | **query_hash** | The hash logged in place of the query text. |
 | **Idempotency key** | Optional client-supplied key; store key is `sha256(key + "\x00" + normalized_query)`. A replay returns the stored response without a provider call. |

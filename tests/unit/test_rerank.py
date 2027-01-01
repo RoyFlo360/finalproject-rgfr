@@ -117,8 +117,8 @@ def test_cross_encoder_reranker_sets_scores_orders_descending_and_slices_top_k(
     result = reranker.rerank("leche en polvo", chunks, top_k=2)
 
     assert [chunk.chunk_id for chunk in result] == ["chunk_b", "chunk_c"]
-    assert result[0].rerank_score == pytest.approx(0.9)
-    assert result[1].rerank_score == pytest.approx(0.5)
+    assert result[0].rerank_score == pytest.approx(0.71095, abs=1e-4)
+    assert result[1].rerank_score == pytest.approx(0.62246, abs=1e-4)
     # The input chunks are not mutated.
     assert [chunk.rerank_score for chunk in chunks] == [None, None, None]
     assert len(_ScriptedCrossEncoder.instances) == 1
@@ -175,3 +175,109 @@ def test_cross_encoder_reranker_keeps_the_sentence_transformers_import_lazy() ->
             imports.add(node.module)
 
     assert "sentence_transformers" in imports
+
+
+def test_sigmoid_maps_raw_logits_into_the_unit_rubric_range() -> None:
+    from customs_rag.retrieval.rerank import _sigmoid
+
+    assert _sigmoid(0.0) == pytest.approx(0.5)
+    assert _sigmoid(20.0) == pytest.approx(1.0, abs=1e-6)
+    assert _sigmoid(-20.0) == pytest.approx(0.0, abs=1e-6)
+    assert 0.0 < _sigmoid(0.9) < _sigmoid(2.0) < 1.0
+    assert _sigmoid(-0.9) == pytest.approx(1.0 - _sigmoid(0.9))
+
+
+# --- spec 027: reranker status and startup prefetch -------------------------
+
+
+def test_reranker_status_disabled_when_rerank_is_off() -> None:
+    from customs_rag.retrieval.rerank import NoopReranker
+
+    reranker = build_reranker(build_settings(RERANK_ENABLED=False))
+    assert isinstance(reranker, NoopReranker)
+    assert reranker.status.state == "disabled"
+    assert reranker.status.as_dict()["enabled"] is False
+
+
+def test_reranker_status_unavailable_when_sentence_transformers_is_missing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setitem(sys.modules, "sentence_transformers", None)
+    reranker = build_reranker(build_settings(RERANK_ENABLED=True))
+    assert isinstance(reranker, NoopReranker)
+    assert reranker.status.state == "unavailable"
+    assert reranker.status.detail == "ImportError"
+
+
+def test_reranker_status_is_pending_until_prefetch_and_ready_after(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setitem(
+        sys.modules, "sentence_transformers", _install_fake_sentence_transformers()
+    )
+    reranker = build_reranker(build_settings(RERANK_ENABLED=True))
+    assert isinstance(reranker, CrossEncoderReranker)
+    assert reranker.status.state == "pending"
+    downloads: list[str] = []
+    monkeypatch.setattr(
+        reranker, "_download_weights", lambda: downloads.append(reranker.model_name)
+    )
+
+    status = reranker.prefetch()
+
+    assert downloads == [build_settings().RERANK_MODEL]
+    assert status.state == "ready"
+    assert status.as_dict()["progress"] is None
+    assert len(_ScriptedCrossEncoder.instances) == 1
+
+
+def test_prefetch_failure_marks_the_status_unavailable_and_rerank_degrades(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class _BrokenCrossEncoder:
+        def __init__(self, model_name: str) -> None:
+            raise OSError("weights missing")
+
+    module = types.ModuleType("sentence_transformers")
+    module.CrossEncoder = _BrokenCrossEncoder  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "sentence_transformers", module)
+    reranker = build_reranker(build_settings(RERANK_ENABLED=True))
+    assert isinstance(reranker, CrossEncoderReranker)
+    monkeypatch.setattr(reranker, "_download_weights", lambda: None)
+
+    status = reranker.prefetch()
+
+    assert status.state == "unavailable"
+    assert status.detail == "OSError"
+    chunks = [_chunk("chunk_a"), _chunk("chunk_b")]
+    result = reranker.rerank("leche en polvo", chunks, top_k=2)
+    assert [chunk.chunk_id for chunk in result] == ["chunk_a", "chunk_b"]
+    assert all(chunk.rerank_score is None for chunk in result)
+
+
+def test_reranker_status_progress_is_computed_from_bytes() -> None:
+    from customs_rag.retrieval.rerank import RerankerStatus
+
+    status = RerankerStatus(state="downloading", model="m", downloaded_bytes=25, total_bytes=100)
+    assert status.progress == pytest.approx(0.25)
+    assert status.as_dict()["progress"] == pytest.approx(0.25)
+    assert status.as_dict()["state"] == "downloading"
+    assert RerankerStatus(state="downloading").progress is None
+
+
+def test_progress_tqdm_tracks_downloaded_bytes_only_on_the_downloading_bar() -> None:
+    import pytest as _pytest
+
+    _pytest.importorskip("tqdm")
+    from customs_rag.retrieval.rerank import RerankerStatus, _progress_tqdm
+
+    status = RerankerStatus(state="downloading")
+    cls = _progress_tqdm(status)
+    bytes_bar = cls(desc="Downloading bytes", total=1000, disable=True)
+    other_bar = cls(desc="Fetching 2 files", total=2, disable=True)
+    bytes_bar.update(300)
+    bytes_bar.update(200)
+    other_bar.update(1)
+    assert status.downloaded_bytes == 500
+    assert status.total_bytes == 1000
+    assert status.progress == pytest.approx(0.5)

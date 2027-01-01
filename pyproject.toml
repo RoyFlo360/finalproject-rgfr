@@ -40,6 +40,21 @@ dev = [
 ui = [
     "playwright>=1.49",
 ]
+# Optional cross-encoder reranker (spec 026). Lazy-imported by the adapter; the
+# default suite never needs this group. CPU-only torch comes from the PyTorch
+# index below (the PyPI Linux wheel pulls multi-GB CUDA libraries).
+rerank = [
+    "sentence-transformers>=3.0",
+    "torch>=2.0",
+]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[tool.uv.sources]
+torch = { index = "pytorch-cpu" }
 
 [build-system]
 requires = ["uv_build>=0.12.10,<0.13.0"]
@@ -76,6 +91,8 @@ source_paths = [
     "src/customs_rag/classification/confidence.py",
     "src/customs_rag/classification/guardrails.py",
     "src/customs_rag/classification/scope_gate.py",
+    "src/customs_rag/classification/agent.py",
+    "src/customs_rag/classification/tools.py",
     "src/customs_rag/retrieval/fusion.py",
     "src/customs_rag/retrieval/rerank.py",
     "src/customs_rag/corpus/normalization.py",

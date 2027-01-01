@@ -21,6 +21,7 @@ The following routes are implemented and consume `response_model`s:
 | GET | `/v1/trace/{trace_id}` | 200 `TraceResponse` | 404 `not_found` |
 | GET | `/v1/usage` | 200 `UsageTotalsResponse` (in-process ledger totals + `by_event`) | — |
 | GET | `/v1/metrics` | 200 `MetricsResponse` (aggregate metrics from `trace_events`/`request_log` + usage) | — |
+| GET | `/v1/rerank/status` | 200 `RerankerStatusResponse` (`enabled`, `model`, `state`, `progress`, `downloaded_bytes`, `total_bytes`, `detail`) | — |
 | POST | `/v1/reviews/{request_id}` | 200 `ReviewRecord` | 404 `not_found`, 422 `validation_error` |
 | POST | `/v1/conversations` | 201 `ConversationCreated` | 422 `validation_error` |
 | GET | `/v1/conversations?days=7` | 200 `ConversationList` | 422 `validation_error` |
@@ -91,6 +92,10 @@ else. A service must not catch a domain exception to hide it.
   `idempotency_key max_length=128`, `RateFilter` 0–100) and the service check
   (visible length after normalization), so API and UI cannot disagree.
 - Models live beside the route or in the owning module's public `schemas.py`.
+- `ClassificationResponse.chosen_candidate` is optional (default `None`): the
+  candidate the generator chose, kept on `abstained` answers where `result` is
+  null so the UI can show the model's pick instead of the retrieval rank-1
+  (spec 025).
 - A changed field name, bound, default or status code is a spec change (see
   `rules/documentation.md` §1) and must be reflected in the OpenAPI contract
   tests and in `docs/`.

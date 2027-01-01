@@ -48,7 +48,7 @@ markers are skipped unless their prerequisite is set:
 | `ui` | `PLAYWRIGHT_UI=1` and a running server |
 | `performance` | none (hermetic; the scheduled `quality.yml` job runs `-m performance`) |
 
-The current hermetic suite count is 765 tests (`uv run pytest -q` → 765 passed,
+The current hermetic suite count is 856 tests (`uv run pytest -q` → 856 passed,
 9 skipped; the skips are opt-in: 5 `@postgres` in
 `tests/integration/test_migrations_0002.py`, 2 `@postgres` in
 `tests/integration/test_postgres_store.py`, 1 `@postgres`/`@real_data` in
@@ -143,8 +143,12 @@ and `REDIS_URL` (`redis://redis:6379`); both publish no host port.
 Every classification call writes one agent trace log file into
 `evals/logs_agent_trace/` on the host (`./evals/logs_agent_trace:/srv/agent-traces`,
 `AGENT_TRACE_LOG_DIR=/srv/agent-traces`); see `docs/observability.md`.
-`docker compose logs -f api` follows the API. `docker compose down` stops the
-stack; add `-v` to remove the Postgres volume.
+The `api` image installs the optional `rerank` dependency group
+(`sentence-transformers` + CPU-only `torch`, spec 026) and caches the
+cross-encoder weights on the `hf_cache` volume (`HF_HOME=/root/.cache/huggingface`,
+about 470 MB downloaded on the first rerank). `uv sync --group rerank` does the
+same on a host venv. `docker compose logs -f api` follows the API. `docker compose down` stops the
+stack; add `-v` to remove the Postgres volume (and `hf_cache`).
 
 ## Migrations
 
@@ -206,7 +210,7 @@ uv run python scripts/e2e_no_llm.py
 ```
 
 The reference run reported 22 checks passed, 0 failed. `scripts/check_contract.py`
-checks the 11 UI-consumed routes against the OpenAPI schema.
+checks the 12 UI-consumed routes against the OpenAPI schema.
 
 Review feedback export (spec 020):
 
@@ -246,7 +250,7 @@ the common keys plus the compose keys `WEB_PORT` and `RUN_MIGRATIONS`.
 | `AUTO_INGEST_ON_START` | `false` | run snapshot ingestion on startup when no active snapshot |
 | `RETRIEVAL_TOP_K` | `8` | final candidates |
 | `RRF_K` | `60` | RRF constant |
-| `RERANK_ENABLED` | `true` | enable cross-encoder rerank (spec 019; optional `sentence_transformers`, no-op when absent) |
+| `RERANK_ENABLED` | `true` | enable cross-encoder rerank (spec 019; the `rerank` dependency group is installed in the image per spec 026; without it `reranker_unavailable` → no-op) |
 | `RERANK_MODEL` | `cross-encoder/mmarco-mMiniLMv2-L12-H384-v1` | reranker model |
 | `HNSW_EF_SEARCH` | `40` | per-query HNSW effort |
 | `LLM_FAKE` | `false` | select the deterministic fake LLM (and fake embedder) for e2e without provider calls |
@@ -265,6 +269,15 @@ the common keys plus the compose keys `WEB_PORT` and `RUN_MIGRATIONS`.
 | `PROMPT_VERSION` | `classify-v1` | prompt version echoed on responses |
 | `AGENT_TRACE_LOG_ENABLED` | `true` | write one agent trace log file per classification call |
 | `AGENT_TRACE_LOG_DIR` | `evals/logs_agent_trace` | agent trace log directory (relative to the repo root; compose sets `/srv/agent-traces`) |
+| `AGENT_ENABLED` | `false` | bounded classification agent with read-only tools (spec 023); off keeps the deterministic pipeline |
+| `AGENT_MAX_STEPS` | `6` | agent model turns per request (1..8) |
+| `AGENT_MAX_TOOL_CALLS` | `6` | agent tool executions per request (1..12) |
+| `AGENT_TIMEOUT_SECONDS` | `60.0` | agent loop wall-clock ceiling (1.0..60.0) |
+| `AGENT_MAX_COST_USD` | `0.06` | per-request agent loop spend cap (0.001..0.10) |
+| `AGENT_TOOL_TOP_K` | `8` | results returned by one search/list tool (1..10) |
+| `AGENT_TOOL_RESULT_MAX_CHARS` | `6000` | text per evidence item returned by a tool (200..8000) |
+| `AGENT_MAX_ARGUMENT_CHARS` | `300` | max length of any string tool argument (20..500) |
+| `AGENT_STEP_MAX_TOKENS` | `3000` | output cap per agent LLM turn (100..4000) |
 | `CACHE_ENABLED` | `true` | enable the Redis exact + semantic response cache (spec 018) |
 | `CACHE_LOG_ONLY` | `false` | log semantic cache hits without returning them (calibration) |
 | `SEMANTIC_CACHE_THRESHOLD` | `0.92` | semantic cache cosine threshold |
@@ -295,6 +308,16 @@ Environment variables used by tooling and tests, not by `Settings`:
   `version`, `environment`.
 - `GET /v1/health/ready` — `SELECT 1` and Redis `PING` within
   `PROBE_TIMEOUT_SECONDS`; 503 when either fails; never an LLM call.
+- `GET /v1/rerank/status` — cross-encoder model load state (`disabled`,
+  `pending`, `downloading`, `ready`, `unavailable`), byte progress and model
+  name; the Admin Panel card polls it while the model is downloading
+  (spec 027).
+
+At API startup, when `RERANK_ENABLED=true` and `LLM_FAKE=false`, a background
+thread prefetches the cross-encoder weights into the `hf_cache` volume
+(`HF_HOME`) and loads the model, so the first classification request does not
+pay the ~470 MB download. Failures are logged (`reranker_prefetch_failed`) and
+the pipeline falls back to the fused order (spec 027).
 
 Probes are per-service in `docker-compose.yml`; there is no `HEALTHCHECK` in the
 `Dockerfile`.
@@ -306,7 +329,8 @@ Implemented: `GET /v1/health`, `GET /v1/health/ready`, `POST /v1/classify`,
 `GET /v1/chunks/{id}`, `GET /v1/trace/{trace_id}`,
 `POST /v1/reviews/{request_id}`, `POST /v1/conversations`,
 `GET /v1/conversations`, `GET /v1/conversations/{id}`,
-`POST /v1/conversations/{id}/messages`, `GET /v1/usage`, `GET /v1/metrics`.
+`POST /v1/conversations/{id}/messages`, `GET /v1/usage`, `GET /v1/metrics`,
+`GET /v1/rerank/status`.
 Contract detail is in `rules/api.md`.
 
 ## Web UI

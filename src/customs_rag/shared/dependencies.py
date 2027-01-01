@@ -182,6 +182,11 @@ def get_reranker():
     return _cached(f"reranker:{id(settings)}", lambda: build_reranker(settings))
 
 
+def get_reranker_status():
+    """The live status object of the configured reranker (spec 027)."""
+    return get_reranker().status
+
+
 def get_retrieval_service():
     """RetrievalService over the Postgres searcher, embedder and reranker."""
     from customs_rag.retrieval.adapters.postgres_searcher import PostgresChunkSearcher
@@ -271,6 +276,24 @@ def get_response_cache():
     )
 
 
+def get_classification_agent():
+    """Bounded classification agent with read-only tools (spec 023, AGENT_ENABLED)."""
+    from customs_rag.classification.agent import ClassificationAgent
+    from customs_rag.classification.tools import ToolRegistry
+
+    settings = get_settings()
+
+    def _build():
+        return ClassificationAgent(
+            get_llm_client(),
+            ToolRegistry(get_retrieval_service(), get_corpus_reader(), settings),
+            settings,
+            trace_sink=get_trace_sink(),
+        )
+
+    return _cached(f"classification_agent:{id(settings)}", _build)
+
+
 def get_classification_service():
     """ClassificationService wired with retrieval, LLM, lexicon, trace, cache and ledger (singleton)."""
     from customs_rag.classification.service import ClassificationService
@@ -286,6 +309,7 @@ def get_classification_service():
             trace_sink=get_trace_sink(),
             cache=get_response_cache(),
             usage_ledger=get_usage_ledger(),
+            agent=get_classification_agent() if settings.AGENT_ENABLED else None,
         )
 
     return _cached(f"classification_service:{id(settings)}", _build)

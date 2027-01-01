@@ -28,6 +28,13 @@ export function topCandidate(answer) {
   return ordered.length ? ordered[0] : null;
 }
 
+/** Candidate for an abstained card: the model's chosen candidate when present, else rank-1. */
+export function headlineCandidate(answer) {
+  const chosen = answer && answer.chosen_candidate;
+  if (chosen && (chosen.formatted_code || chosen.code)) return chosen;
+  return topCandidate(answer);
+}
+
 /** Code shown in the card header for a candidate (formatted code preferred). */
 export function candidateCode(candidate) {
   if (!candidate) return UNKNOWN_CODE;
@@ -47,7 +54,7 @@ export function answerHeadline(answer) {
   }
   const status = (answer && answer.status) || 'answered';
   if (status === 'abstained') {
-    const top = topCandidate(answer);
+    const top = headlineCandidate(answer);
     if (top) {
       return {
         kind: 'candidate',
@@ -109,7 +116,7 @@ export function collapseDescription(answer) {
   if (!answer) return UNKNOWN_CODE;
   if (answer.status === 'no_evidence') return 'Sin evidencia';
   if (answer.status === 'abstained') {
-    const top = topCandidate(answer);
+    const top = headlineCandidate(answer);
     if (top) return 'Abstención · ' + candidateCode(top);
     return 'Abstención';
   }

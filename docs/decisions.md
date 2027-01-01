@@ -27,6 +27,11 @@ its status. A superseded spec stays in the list.
 | [020](../specs/020-review-feedback-golden-set.md) | Review decisions feed the golden set (request context + exporter) | Implemented |
 | [021](../specs/021-quality-ci-workflows.md) | Scheduled quality workflows: performance and mutation jobs | Implemented |
 | [022](../specs/022-usage-ledger-and-metrics.md) | Usage ledger and metrics endpoint | Implemented |
+| [023](../specs/023-bounded-agent-tools.md) | Bounded, feature-flagged classification agent with read-only tools | Implemented |
+| [024](../specs/024-agent-trace-audit-and-answer-coercion.md) | Agent answer coercion, repair turn, and trace INPUT/TOOLS sections | Implemented |
+| [025](../specs/025-abstained-card-chosen-candidate.md) | Abstained card shows the chosen candidate, not the retrieval rank-1 | Implemented |
+| [026](../specs/026-reranker-activation.md) | Reranker activation: CPU-torch dependency group, image wiring, sigmoid calibration | Implemented |
+| [027](../specs/027-reranker-startup-prefetch.md) | Reranker startup prefetch and download status in the UI | Implemented |
 
 ## Decision log (non-spec)
 
@@ -263,3 +268,59 @@ the owning subsystem is specified.
   returns running totals and `GET /v1/metrics` aggregates `trace_events` and
   `request_log` (`compute_metrics`, `collect_metrics`). No Prometheus, no new
   table.
+- **2026-12-30** — **Bounded classification agent with read-only tools** (spec 023,
+  Accepted then Implemented 2027-01-01): `AGENT_ENABLED=false` by default; when
+  enabled, `ClassificationAgent` (`src/customs_rag/classification/agent.py`) replaces the single
+  generation call with a bounded tool loop over `ToolRegistry`
+  (`src/customs_rag/classification/tools.py`: `search_corpus`, `get_chunk`, `get_hierarchy_path`,
+  `get_rates`, `get_nom_requirements`, `get_national_notes`; closed `why` enum),
+  using `LiteLLMClient.call_with_tools` and `prompts/agent/v1/`. Bounds:
+  `AGENT_MAX_STEPS` 6, `AGENT_MAX_TOOL_CALLS` 6, `AGENT_TIMEOUT_SECONDS` 60.0,
+  `AGENT_MAX_COST_USD` 0.06 per request, `AGENT_TOOL_TOP_K` 8,
+  `AGENT_TOOL_RESULT_MAX_CHARS` 6000, `AGENT_MAX_ARGUMENT_CHARS` 300,
+  `AGENT_STEP_MAX_TOKENS` 3000. Tool evidence is unscored and citable; any
+  stop reason other than `completed` falls back to the deterministic pipeline;
+  agent LLM spend books under the existing `classification` ledger event;
+  `tool:<name>` and `agent` trace rows plus audit-trail lines record the calls
+  and the `why`, never argument text.
+- **2027-01-01** — **Agent answer coercion, repair turn, trace INPUT/TOOLS**
+  (spec 024): live agent runs stopped at `invalid_output` because
+  `missing_evidence` arrived as strings; `_coerce_grounded_answer` tolerates
+  string/object `missing_evidence`, string `evidence_chunk_ids` and missing
+  `step` numbers, and an invalid answer gets one bounded repair turn using
+  `prompts/agent/v2/` (`system`, `user`, `repair`; `AGENT_PROMPT_VERSION` =
+  `agent-v2`). The agent trace log file gains an `INPUT` section (`user_query`,
+  `search_query`, `query_variants`) and a `TOOLS (agent calls)` section listing
+  each tool with its `why` code and phrase; the local trace file now carries
+  the query text, while structured logs, `trace_events` and Logfire still do
+  not.
+- **2027-01-01** — **Abstained card shows the chosen candidate** (spec 025):
+  with `AGENT_ENABLED=true` the agent completed for «Agua mineral sin gas
+  embotellada» and argued for 2201.10.02, but the abstained card header showed
+  the retrieval rank-1 (2705.00.01 00) because `result` is null and the
+  response did not say which chunk the generator chose. `ClassificationResponse`
+  gains the optional `chosen_candidate` (the result candidate when answered,
+  the model's pick when abstained); the UI abstained header/collapsed row
+  prefer it and fall back to rank-1. Confidence, threshold and ranking are
+  unchanged.
+- **2027-01-01** — **Reranker activation** (spec 026): `RERANK_ENABLED=true` was
+  set but the image had no `sentence_transformers`/`torch`, so the adapter logged
+  `reranker_unavailable` and used the no-op. Added the optional `rerank`
+  dependency group (`sentence-transformers>=3.0` **and `torch>=2.0`** — `torch`
+  must be a direct group member or `[tool.uv.sources]` does not apply and the
+  lock pulled the CUDA build `2.16.0+cu132` with 39 `nvidia-*` packages, a 10.2 GB
+  image and a ~479 s build; now `torch 2.16.0+cpu` from the `pytorch-cpu` index,
+  0 nvidia packages), `uv sync --frozen --group rerank` in the Dockerfile, the
+  `hf_cache` compose volume (`HF_HOME`), and `_sigmoid` in the adapter: the
+  mmarco cross-encoder returns raw logits, now mapped to a 0..1 `rerank_score`
+  before the rubric clamps it. CI test jobs sync `--group ui` (no torch); the
+  image job builds with the CPU torch from the cached layer.
+
+- **2027-01-01** — **Reranker startup prefetch and download status** (spec 027):
+  the cross-encoder loaded lazily on the first rerank, so a fresh `hf_cache`
+  volume made the first classification request pay the ~470 MB download. The
+  API lifespan now warms the model in a background thread when
+  `RERANK_ENABLED=true` and `LLM_FAKE=false`; `RerankerStatus`
+  (`disabled|pending|downloading|ready|unavailable`, byte progress) is exposed
+  by `GET /v1/rerank/status`, and the Admin Panel shows a «Reranker
+  (cross-encoder)» card that polls while downloading.

@@ -1,4 +1,4 @@
-# Documentation
+﻿# Documentation
 
 `docs/` describes what the system **is** — **PACA — Product Analysis &
 Classification Agent** (package `customs_rag`). Prescriptive rules live in
@@ -8,10 +8,11 @@ decision specs are in [`specs/`](../specs/README.md).
 A document is marked **implemented** when it describes code that exists, and
 **PLANNED — not yet implemented** when it describes a subsystem whose spec is
 accepted but whose code has not landed. Current state: milestones M1–M11 are
-implemented (specs 001–022, including the PACA product name, agent trace log
+implemented (specs 001–025, including the PACA product name, agent trace log
 files, prompt-injection refusal, Logfire export, Redis response cache, reranker
-default-on, review feedback exporter, scheduled quality workflows and usage
-ledger/metrics); the corpus is ingested into Postgres, the API routers, JS UI and
+default-on, review feedback exporter, scheduled quality workflows, usage
+ledger/metrics and the optional bounded classification agent with read-only
+tools); the corpus is ingested into Postgres, the API routers, JS UI and
 evals exist. `docker compose up` was
 verified on 2026-12-25 (four healthy services, migrations applied, auto-ingest
 30,235 chunks, `/v1/snapshot` 200).

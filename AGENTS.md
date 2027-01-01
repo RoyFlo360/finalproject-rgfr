@@ -95,6 +95,32 @@ confidence score, and an abstention path.
   `tests/evals/test_golden_thresholds.py` (`@real_data` + `@postgres`).
   Spec 022 (2026-12-29): `observability/usage_ledger.py`, `metrics.py`,
   `GET /v1/usage`, `GET /v1/metrics`.
+  Spec 023 (2026-12-30, implemented 2027-01-01): bounded, feature-flagged
+  classification agent with read-only tools (`AGENT_ENABLED=false`;
+  `classification/agent.py`, `classification/tools.py`,
+  `LiteLLMClient.call_with_tools`, `prompts/agent/v1/`, `tool:<name>` and
+  `agent` trace rows; bounds `AGENT_MAX_STEPS` 6, `AGENT_MAX_TOOL_CALLS` 6,
+  `AGENT_TIMEOUT_SECONDS` 60.0, `AGENT_MAX_COST_USD` 0.06 per request;
+  fallback to the deterministic pipeline on any stop reason).
+  Spec 024 (2027-01-01): `_coerce_grounded_answer` + one repair turn
+  (`prompts/agent/v2/`), trace log `INPUT` section (`user_query`,
+  `search_query`, `query_variants`) and `TOOLS (agent calls)` section with the
+  `why` phrase; the local trace file carries the query text (logs, trace_events
+  and Logfire still do not).
+  Spec 025 (2027-01-01): `ClassificationResponse.chosen_candidate` (the
+  generator's chosen candidate, optional) so the abstained card header and
+  collapsed row show the chosen candidate (e.g. 2201.10.02) instead of the
+  retrieval rank-1 (2705.00.01 00) when `result` is null; UI falls back to
+  rank-1 when the field is absent. Confidence/threshold/ranking unchanged.
+  Spec 026 (2027-01-01): reranker activation — optional `rerank` dependency group
+  (`sentence-transformers>=3.0` + CPU-only `torch` from the `pytorch-cpu` index),
+  `uv sync --frozen --group rerank` in the Dockerfile, `hf_cache` compose volume
+  (`HF_HOME`), `_sigmoid` in `retrieval/rerank.py` (the mmarco cross-encoder
+  returns raw logits; mapped to 0..1 `rerank_score`).
+  Spec 027 (2027-01-01): reranker startup prefetch (`RerankerStatus`, background
+  `prefetch()` in the API lifespan when `RERANK_ENABLED=true` and
+  `LLM_FAKE=false`), `GET /v1/rerank/status`, Admin Panel «Reranker
+  (cross-encoder)» card polling the download progress.
 - **Next steps:** the user runs live chat-LLM tests via the UI; the
   remaining non-hermetic verifications are a live Logfire export, a live Redis
   Stack round-trip, real cross-encoder inference, the `@postgres` tests, the
@@ -480,6 +506,15 @@ enforces it. Rule of thumb: if it can bite twice, it becomes a gotcha.
     and semantic hits silently missed. Rule: `_parse_search_reply` handles both
     shapes. Test: `tests/unit/test_response_cache.py::test_semantic_hit_parses_the_resp3_dict_reply_shape`.
     Spec 018.
+24. **The reranker downloaded its weights on the first request, not at startup.**
+    `CrossEncoderReranker._get_model()` was lazy, so a fresh `hf_cache` volume made
+    the first classification call pay the ~470 MB download. Rule: when
+    `RERANK_ENABLED` and not `LLM_FAKE`, the API lifespan prefetches in a background
+    thread (`prefetch()`, progress via a tqdm subclass on the `Downloading` bar),
+    state is exposed at `GET /v1/rerank/status` and shown in the Admin Panel card;
+    prefetch failures are logged and the fused order is used. Tests:
+    `tests/integration/test_rerank_status_api.py`, `tests/unit/test_rerank.py`.
+    Spec 027.
 
 ## 8. Open items
 

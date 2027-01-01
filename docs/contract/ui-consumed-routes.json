@@ -10,6 +10,7 @@
     { "method": "GET", "path": "/v1/ingest/{run_id}" },
     { "method": "GET", "path": "/v1/ingest" },
     { "method": "POST", "path": "/v1/classify" },
-    { "method": "POST", "path": "/v1/reviews/{request_id}" }
+    { "method": "POST", "path": "/v1/reviews/{request_id}" },
+    { "method": "GET", "path": "/v1/rerank/status" }
   ]
 }

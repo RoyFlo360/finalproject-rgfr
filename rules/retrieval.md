@@ -60,13 +60,22 @@ reference: `docs/retrieval.md`, `docs/classification.md`.
 
 - `RERANK_ENABLED` defaults to `true` (spec 019); a no-op reranker keeps the fused
   order when the flag is off or the optional `sentence_transformers` import fails
-  (`reranker_unavailable` warning).
+  (`reranker_unavailable` warning). Install it with the optional `rerank`
+  dependency group (`uv sync --group rerank`, spec 026).
+- `rerank_score` must be on the 0..1 rubric scale: the mmarco cross-encoder
+  returns raw logits, so the adapter maps them with `_sigmoid` before storing the
+  score (spec 026); never clamp a raw logit directly.
 - The cross-encoder (`RERANK_MODEL`, default
   `cross-encoder/mmarco-mMiniLMv2-L12-H384-v1`) is lazy-imported inside the
   adapter. An import failure yields the no-op reranker, never an import-time
   error.
 - Tests use the no-op or `FakeReranker`; no hermetic test imports a real
   model or `torch`.
+- At API startup, when `RERANK_ENABLED` and not `LLM_FAKE`, the model is prefetched
+  in a background thread (spec 027) into `HF_HOME` so the first request does not
+  pay the download; a prefetch failure logs `reranker_prefetch_failed` and the
+  fused order stays in use. `GET /v1/rerank/status` is the only way the UI learns
+  the state (`disabled`/`pending`/`downloading`/`ready`/`unavailable`).
 
 ## 6. Degradation
 

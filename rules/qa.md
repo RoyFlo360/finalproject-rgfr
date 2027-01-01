@@ -75,18 +75,18 @@ The marker set registered in `pyproject.toml`:
 
 ## 4. Baseline count
 
-- The baseline hermetic suite count after spec 022 is **765 tests**
-  (`uv run pytest -q` → 765 passed, 9 skipped on 2026-12-29). The 9 skipped are
+- The baseline hermetic suite count after spec 027 is **871 tests**
+  (`uv run pytest -q` → 871 passed, 9 skipped on 2027-01-01). The 9 skipped are
   opt-in only: 5 `@postgres` in `tests/integration/test_migrations_0002.py`,
   2 `@postgres` in `tests/integration/test_postgres_store.py`,
   1 `@postgres`/`@real_data` in `tests/evals/test_golden_thresholds.py`, 2 `@ui`.
 - Current evidence commands at that baseline:
   - `uv run ruff check --no-cache .` → All checks passed!
-  - `uv run pytest -q` → 765 passed, 9 skipped.
+  - `uv run pytest -q` → 871 passed, 9 skipped.
   - `TEST_DATABASE_URL=postgresql+psycopg://postgres@127.0.0.1:55432/customs_test uv run pytest -q -m postgres` → 6 passed.
   - `uv run pytest -q -m smoke` → 8 passed.
   - `uv run pytest -q tests/test_docs_links.py` → 33 passed.
-  - `uv run python scripts/check_contract.py` → OK: all 11 UI-consumed routes are declared in the OpenAPI schema.
+  - `uv run python scripts/check_contract.py` → OK: all 12 UI-consumed routes are declared in the OpenAPI schema.
 - Post-ingestion end-to-end check without chat-LLM calls:
   `uv run python scripts/e2e_no_llm.py` → 22 checks passed, 0 failed
   (`FakeLLMClient` for chat, real OpenAI embeddings for query vectors, real
@@ -129,7 +129,8 @@ CI logs; only dummy syntactically valid keys for hermetic config tests.
 ## 7. Mutation
 
 - Scope: confidence rubric, RRF fusion, rerank wrapper, cleaning routing,
-  guardrail decisions, scope gate, chunker selection, abstention.
+  guardrail decisions, scope gate, agent loop stop conditions and tool
+  allow-list (spec 023), chunker selection, abstention.
 - Run `mutmut` in a Linux container (it does not run natively on Windows).
 - Report the mapped mutation score and the unmapped count separately; triage
   every survivor; never lower a threshold to hide a survivor.

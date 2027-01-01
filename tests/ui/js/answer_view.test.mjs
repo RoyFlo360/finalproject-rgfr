@@ -8,6 +8,7 @@ import {
   candidateCode,
   collapseDescription,
   confidenceState,
+  headlineCandidate,
   orderedCandidates,
   topCandidate,
 } from '../../../ui/answer-view.js';
@@ -81,6 +82,31 @@ test('abstained header shows the top candidate code as a non-suggestion referenc
   assert.equal(head.code, '5208.19.91 02');
   assert.equal(head.desc, 'Con un contenido de algodón igual al 100%.');
   assert.match(head.tag, /sin sugerencia/);
+});
+
+test('abstained header prefers the chosen candidate over retrieval rank-1 (spec 025)', () => {
+  const answer = {
+    ...ABSTAINED_65,
+    chosen_candidate: {
+      rank: 2,
+      code: '5203000100',
+      formatted_code: '5203.00.01 00',
+      score: 0.0164,
+      reason: 'Algodón cardado o peinado.',
+    },
+  };
+  const head = answerHeadline(answer);
+  assert.equal(head.kind, 'candidate');
+  assert.equal(head.code, '5203.00.01 00');
+  assert.equal(head.desc, 'Algodón cardado o peinado.');
+  assert.match(head.tag, /sin sugerencia/);
+  assert.equal(collapseDescription(answer), 'Abstención · 5203.00.01 00');
+});
+
+test('abstained header falls back to rank-1 when chosen_candidate is empty', () => {
+  const head = answerHeadline({ ...ABSTAINED_65, chosen_candidate: null });
+  assert.equal(head.code, '5208.19.91 02');
+  assert.equal(headlineCandidate({ ...ABSTAINED_65, chosen_candidate: {} }).code, '5208199102');
 });
 
 test('abstained header without candidates shows a dash and the abstention message', () => {

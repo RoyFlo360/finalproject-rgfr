@@ -1,4 +1,4 @@
-# Technologies
+﻿# Technologies
 
 Python version, dependencies, models, prices and limits. Versions are the
 resolved versions in the local environment (`uv.lock`); the declared range is
@@ -54,9 +54,18 @@ UI test group (`[dependency-groups] ui`):
 | --- | --- | --- | --- |
 | `playwright` | `>=1.49` | 1.66.1 | headless Chromium UI smoke (`@ui`), installed only with `--all-groups` or `--group ui` |
 
-`sentence_transformers` and `torch` (the optional cross-encoder reranker) are
-**not** declared dependencies: the reranker is a lazy optional import inside
-the adapter, and the default suite uses the no-op and fake rerankers.
+Reranker group (`[dependency-groups] rerank`, spec 026, optional):
+
+| Package | Declared | Resolved | Used for |
+| --- | --- | --- | --- |
+| `sentence-transformers` | `>=3.0` | 6.3.0 | the optional cross-encoder reranker (`CrossEncoder`), lazy-imported inside the adapter |
+| `torch` | `>=2.0` | 2.16.0+cpu | CPU-only wheel from the explicit `pytorch-cpu` index (`[tool.uv.sources] torch`); must be a direct member of the group or `[tool.uv.sources]` does not apply (transitive torch came from PyPI as `+cu132` and pulled 39 CUDA packages — a 10.2 GB image) |
+
+`sentence-transformers` and `torch` are an **optional** group: the default
+`uv sync` and the hermetic suite do not install them and use the no-op and fake
+rerankers. Install with `uv sync --group rerank` (host) or through the image
+(`uv sync --frozen --group rerank` in the Dockerfile); without the group the
+adapter logs `reranker_unavailable` and keeps the fused order.
 
 Pydantic itself (2.14.4 locally) arrives with FastAPI and pydantic-settings.
 
@@ -67,7 +76,7 @@ Pydantic itself (2.14.4 locally) arrives with FastAPI and pydantic-settings.
 | Embeddings | OpenAI `text-embedding-3-small` | 1536 dimensions; batches of 100 (`EMBEDDING_BATCH_SIZE`); SQL column `vector(1536)` |
 | LLM primary | `deepseek/deepseek-flash` (`LLM_PRIMARY_MODEL`) | via LiteLLM, native structured output `response_format: json_schema` with `strict: true`, `temperature: 0.0` |
 | LLM fallback | `gpt-6-luna` (`LLM_FALLBACK_MODEL`) | tried once when the primary fails; `strict: false` (Pydantic schemas omit `additionalProperties: false`) and `reasoning_effort: "none"` (rejects `temperature=0` while reasoning is active); `generation.fallback_used=true` |
-| Reranker | `cross-encoder/mmarco-mMiniLMv2-L12-H384-v1` (`RERANK_MODEL`) | enabled by default (`RERANK_ENABLED=true`, spec 019); lazy optional import (`sentence_transformers` absent → no-op with `reranker_unavailable` warning) |
+| Reranker | `cross-encoder/mmarco-mMiniLMv2-L12-H384-v1` (`RERANK_MODEL`) | enabled by default (`RERANK_ENABLED=true`, spec 019); lazy optional import from the `rerank` dependency group (absent → no-op with `reranker_unavailable` warning); single-label model, `predict` returns raw logits, `_sigmoid` maps them to 0..1 `rerank_score` (spec 026); weights (~470 MB) prefetched at API startup with `huggingface_hub.snapshot_download` (transitive dependency of `sentence-transformers`) into the `hf_cache` volume, state at `GET /v1/rerank/status` (spec 027) |
 
 The `LLMClient` port has two adapters: `LiteLLMClient` (real) and
 `FakeLLMClient` (deterministic, selected by `LLM_FAKE=true`). `instructor` is
@@ -100,6 +109,15 @@ decimal places.
 | `INGEST_ALLOWED_EXTENSIONS` | `.duckdb,.csv,.pdf,.html,.htm,.docx,.json,.txt` | upload allow-list |
 | `LLM_MAX_OUTPUT_TOKENS` | 3000 | generation output cap (query reformulation `min(1024, LLM_MAX_OUTPUT_TOKENS)`; scope classifier `SCOPE_GATE_MAX_TOKENS`) |
 | `SCOPE_GATE_MAX_TOKENS` | 256 | scope classifier output cap (tiny bounded call) |
+| `AGENT_ENABLED` | false | bounded classification agent with read-only tools (spec 023; off keeps the deterministic pipeline) |
+| `AGENT_MAX_STEPS` | 6 | agent model turns per request (1..8) |
+| `AGENT_MAX_TOOL_CALLS` | 6 | agent tool executions per request (1..12) |
+| `AGENT_TIMEOUT_SECONDS` | 60.0 | agent loop wall-clock ceiling (1.0..60.0) |
+| `AGENT_MAX_COST_USD` | 0.06 | per-request agent loop spend cap, summed across turns (0.001..0.10) |
+| `AGENT_TOOL_TOP_K` | 8 | results returned by one search/list tool (1..10) |
+| `AGENT_TOOL_RESULT_MAX_CHARS` | 6000 | text per evidence item returned by a tool (200..8000) |
+| `AGENT_MAX_ARGUMENT_CHARS` | 300 | max length of any string tool argument (20..500) |
+| `AGENT_STEP_MAX_TOKENS` | 3000 | output cap per agent LLM turn (100..4000) |
 | `SCOPE_GATE_TIMEOUT_SECONDS` | 10.0 | scope classifier provider timeout |
 | `LLM_TIMEOUT_SECONDS` | 60.0 | provider call timeout |
 | `EMBEDDING_BATCH_SIZE` | 100 | embedding batch size |
